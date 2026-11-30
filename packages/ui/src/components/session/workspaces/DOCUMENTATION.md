@@ -22,6 +22,11 @@ folder narrows the target. The task's storage owner remains Chat for these
 scopes, while legacy project-owned tasks remain in their separate compatibility
 group.
 
+The scheduler keeps the scope tree in wide layouts and uses the same scope
+picker on mobile and in narrow panes. The create action and selected scope
+share the list header. A foreground load failure offers a retry for that
+scope; a background refresh failure retains the last successful list.
+
 ## Invariants
 
 - The editor has Home, Folders, Sessions and Scheduled tasks tabs. Home edits only the name and description; saving never sends `defaults`, so defaults saved by earlier builds keep applying to new sessions without a control to change them. Folders are tiles in a grid, each with its description, New session and Unlink, followed by a dashed Add folders tile. Sessions has a title search, folder chips when there is more than one folder, and rows with live activity, folder, archived mark and last update, newest first. Only the active editor panel occupies space. Panels stay mounted so tab changes retain unsaved fields. Switching editor tabs performs no writes. Sessions lists root conversations associated with the workspace folders, including archived sessions, and filters by folder. Listing does not open sessions or alter membership; opening a legacy unscoped root session persists its workspace assignment before navigation. Global Session history access remains removed. Selecting Scheduled tasks opens the shared scheduler with the current workspace preselected; the mobile app routes through its app-surface action so the inline workspace dialog cannot cover the scheduler. Closing the scheduler returns the editor to Home. Errors and deletion confirmation remain outside the panels.

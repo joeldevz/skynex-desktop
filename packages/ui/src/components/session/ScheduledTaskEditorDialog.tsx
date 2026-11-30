@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Checkbox } from '@/components/ui/checkbox';
 import { NumberInput } from '@/components/ui/number-input';
 import { Button } from '@/components/ui/button';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { MobileOverlayPanel } from '@/components/ui/MobileOverlayPanel';
 import { toast } from '@/components/ui';
 import { ModelSelector } from '@/components/sections/agents/ModelSelector';
@@ -27,6 +28,8 @@ import { useI18n } from '@/lib/i18n';
 import { isValidCronExpression, getNextRuns, CRON_EXAMPLES } from '@/lib/cron';
 import { canonicalizeTimezone } from '@/lib/timezones';
 import { listModelVariantIds, type ModelVariantSource } from '@/lib/modelVariants';
+import { getProviderModelDisplayName } from '@/lib/modelDisplay';
+import { agentLabel } from '@/lib/agentLabel';
 import { useGlobalSessionsStore, refreshGlobalSessions } from '@/stores/useGlobalSessionsStore';
 import { useAllLiveSessions } from '@/sync/sync-context';
 import { SettingsStackedField } from '@/components/sections/shared/SettingsSection';
@@ -603,47 +606,47 @@ const toDraft = (
   };
 };
 
-const validateDraft = (draft: ScheduledTaskDraft, t: ReturnType<typeof useI18n>['t']): string | null => {
-  if (draft.sessionMode === 'existing' && !draft.targetSessionId) return t('sessions.scheduledTasks.editor.targetRequired');
-  if (draft.targetMode === 'workspace' && !draft.workspaceId) return t('sessions.scheduledTasks.editor.destination.workspaceRequired');
+const validateDraft = (draft: ScheduledTaskDraft): Parameters<ReturnType<typeof useI18n>['t']>[0] | null => {
+  if (draft.sessionMode === 'existing' && !draft.targetSessionId) return 'sessions.scheduledTasks.editor.targetRequired';
+  if (draft.targetMode === 'workspace' && !draft.workspaceId) return 'sessions.scheduledTasks.editor.destination.workspaceRequired';
   if (!draft.name.trim()) {
-    return t('sessions.scheduledTasks.editor.validation.taskNameRequired');
+    return 'sessions.scheduledTasks.editor.validation.taskNameRequired';
   }
   if (!draft.execution.prompt.trim()) {
-    return t('sessions.scheduledTasks.editor.validation.promptRequired');
+    return 'sessions.scheduledTasks.editor.validation.promptRequired';
   }
   if (!draft.execution.useDefaults && (!draft.execution.providerID.trim() || !draft.execution.modelID.trim())) {
-    return t('sessions.scheduledTasks.editor.validation.modelRequired');
+    return 'sessions.scheduledTasks.editor.validation.modelRequired';
   }
 
   if (draft.schedule.kind === 'once') {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(draft.schedule.onceDate)) {
-      return t('sessions.scheduledTasks.editor.validation.dateFormat');
+      return 'sessions.scheduledTasks.editor.validation.dateFormat';
     }
     if (!/^([01]\d|2[0-3]):([0-5]\d)$/.test(draft.schedule.onceTime)) {
-      return t('sessions.scheduledTasks.editor.validation.timeFormat');
+      return 'sessions.scheduledTasks.editor.validation.timeFormat';
     }
   } else if (draft.schedule.kind === 'cron') {
     if (!draft.schedule.cronExpression.trim()) {
-      return t('sessions.scheduledTasks.editor.validation.cronRequired');
+      return 'sessions.scheduledTasks.editor.validation.cronRequired';
     }
     const cronResult = isValidCronExpression(draft.schedule.cronExpression);
     if (!cronResult.valid) {
-      return t('sessions.scheduledTasks.editor.validation.cronInvalid');
+      return 'sessions.scheduledTasks.editor.validation.cronInvalid';
     }
   } else {
     const validTimes = draft.schedule.times.filter((value) => /^([01]\d|2[0-3]):([0-5]\d)$/.test(value));
     if (validTimes.length === 0) {
-      return t('sessions.scheduledTasks.editor.validation.atLeastOneTime');
+      return 'sessions.scheduledTasks.editor.validation.atLeastOneTime';
     }
   }
 
   if (draft.schedule.kind === 'weekly' && draft.schedule.weekdays.length === 0) {
-    return t('sessions.scheduledTasks.editor.validation.atLeastOneWeekday');
+    return 'sessions.scheduledTasks.editor.validation.atLeastOneWeekday';
   }
 
   if (!draft.schedule.timezone.trim()) {
-    return t('sessions.scheduledTasks.editor.validation.timezoneRequired');
+    return 'sessions.scheduledTasks.editor.validation.timezoneRequired';
   }
 
   return null;
@@ -686,6 +689,16 @@ const dedupeSortTimes = (times: string[]) => {
   const filtered = times.filter((value) => /^([01]\d|2[0-3]):([0-5]\d)$/.test(value));
   return Array.from(new Set(filtered)).sort((a, b) => a.localeCompare(b));
 };
+
+function EditorSection({ title, children }: { title: string; children: React.ReactNode }) {
+  const headingId = React.useId();
+  return (
+    <section aria-labelledby={headingId} className="space-y-3">
+      <h3 id={headingId} className="typography-ui-header font-semibold text-foreground">{title}</h3>
+      {children}
+    </section>
+  );
+}
 
 const CronScheduleSection: React.FC<{
   draft: ScheduledTaskDraft;
@@ -833,6 +846,7 @@ export function ScheduledTaskEditorDialog(props: {
   const loadProviders = useConfigStore((state) => state.loadProviders);
   const loadAgents = useConfigStore((state) => state.loadAgents);
   const providers = useConfigStore((state) => state.providers);
+  const agents = useConfigStore((state) => state.agents);
   const currentProviderID = useConfigStore((state) => state.currentProviderId);
   const currentModelID = useConfigStore((state) => state.currentModelId);
   const currentVariant = useConfigStore((state) => state.currentVariant || '');
@@ -850,6 +864,8 @@ export function ScheduledTaskEditorDialog(props: {
     }, props.initialTarget)
   );
   const [saving, setSaving] = React.useState(false);
+  const [advancedOpen, setAdvancedOpen] = React.useState(false);
+  const advancedRef = React.useRef<HTMLDivElement>(null);
   const [isDatePickerOpen, setIsDatePickerOpen] = React.useState(false);
   const [showFileMention, setShowFileMention] = React.useState(false);
   const [mentionQuery, setMentionQuery] = React.useState('');
@@ -898,6 +914,7 @@ export function ScheduledTaskEditorDialog(props: {
     if (!open) {
       return;
     }
+    setAdvancedOpen(false);
     void useWorkspacesStore.getState().load();
     void loadProviders({ source: 'scheduledTaskEditor' });
     void loadAgents({ source: 'scheduledTaskEditor' });
@@ -1278,9 +1295,13 @@ export function ScheduledTaskEditorDialog(props: {
   }, [showCommandAutocomplete, showFileMention, showSnippetAutocomplete]);
 
   const handleSubmit = React.useCallback(async () => {
-    const validationError = validateDraft(draft, t);
+    const validationError = validateDraft(draft);
     if (validationError) {
-      toast.error(validationError);
+      if (validationError === 'sessions.scheduledTasks.editor.validation.modelRequired') {
+        setAdvancedOpen(true);
+        advancedRef.current?.scrollIntoView({ block: 'nearest' });
+      }
+      toast.error(t(validationError));
       return;
     }
 
@@ -1352,9 +1373,22 @@ export function ScheduledTaskEditorDialog(props: {
   const description = t('sessions.scheduledTasks.editor.description');
   const draftWorkspace = workspaces.find((workspace) => workspace.id === draft.workspaceId);
 
-  const formBody = (
-    <div className="flex flex-col gap-5">
-      <SettingsStackedField label={t('sessions.scheduledTasks.editor.destination')}>
+  const execution = draft.execution;
+  const provider = providers.find((entry) => entry.id === execution.providerID);
+  const agent = agents.find((entry) => entry.name === execution.agent);
+  const executionSummary = execution.useDefaults
+    ? t('sessions.scheduledTasks.dialog.usesDefaults')
+    : [
+        execution.providerID && execution.modelID
+          ? getProviderModelDisplayName(provider, execution.modelID)
+          : t('sessions.scheduledTasks.editor.validation.modelRequired'),
+        selectedVariantValue === '__default' ? t('sessions.scheduledTasks.editor.thinkingLevel.default') : selectedVariantValue,
+        execution.agent && agentLabel(agent ?? { name: execution.agent, displayName: '' }),
+      ].filter(Boolean).join(' · ');
+
+  const destinationFields = (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-2">
         {draft.targetMode === 'legacy' ? (
           <Select value="legacy" onValueChange={(targetMode: 'legacy' | 'chats' | 'workspace') => setDraft((prev) => ({
             ...prev,
@@ -1407,7 +1441,7 @@ export function ScheduledTaskEditorDialog(props: {
           </div>
         ) : null}
         {workspaceStoreStatus === 'failed' ? <p className="typography-micro text-destructive">{t('sessions.scheduledTasks.editor.destination.loadFailed')}</p> : null}
-      </SettingsStackedField>
+      </div>
       <SettingsStackedField label={t('sessions.scheduledTasks.editor.sessionMode')}>
         <Select value={draft.sessionMode} onValueChange={(value: 'new' | 'existing') => setDraft((prev) => ({
           ...prev, sessionMode: value,
@@ -1420,9 +1454,13 @@ export function ScheduledTaskEditorDialog(props: {
         </Select>
       </SettingsStackedField>
       {draft.sessionMode === 'existing' ? (
-        <SettingsStackedField label={t('sessions.scheduledTasks.editor.targetSession')} info={t('sessions.scheduledTasks.editor.targetHint')}>
-          <Select value={draft.targetSessionId} onValueChange={(targetSessionId) => setDraft((prev) => ({ ...prev, targetSessionId }))}>
-            <SelectTrigger><SelectValue placeholder={t('sessions.scheduledTasks.editor.targetSession')}>
+        <SettingsStackedField
+          label={t('sessions.scheduledTasks.editor.targetSession')}
+          info={t('sessions.scheduledTasks.editor.targetHint')}
+          controlClassName="flex-col items-start"
+        >
+          <Select value={draft.targetSessionId} disabled={eligibility.status === 'error'} onValueChange={(targetSessionId) => setDraft((prev) => ({ ...prev, targetSessionId }))}>
+            <SelectTrigger aria-label={t('sessions.scheduledTasks.editor.targetSession')} className="max-w-full"><SelectValue placeholder={t('sessions.scheduledTasks.editor.targetSession')}>
               {candidates.find((session) => session.id === draft.targetSessionId)?.title || draft.targetSessionId || undefined}
             </SelectValue></SelectTrigger>
             <SelectContent>
@@ -1431,29 +1469,26 @@ export function ScheduledTaskEditorDialog(props: {
                 : sessions.map((session) => <SelectItem key={session.id} value={session.id}>{session.title || session.id}</SelectItem>)}
             </SelectContent>
           </Select>
-          {eligibility.status === 'error' ? (
-            <div className="flex items-center gap-2 typography-meta text-muted-foreground">
-              <span>{t('sessions.scheduledTasks.editor.targetLoadFailed')}</span>
-              <Button type="button" variant="ghost" size="xs" onClick={() => setEligibilityAttempt((attempt) => attempt + 1)}>
-                {t('sessions.scheduledTasks.editor.targetRetry')}
-              </Button>
-            </div>
-          ) : null}
+          <div className="min-h-10 w-full">
+            {eligibility.status === 'error' ? (
+              <div className="flex min-h-10 items-center gap-2 rounded-md bg-[var(--status-error-background)] px-2 text-[var(--status-error-text)]">
+                <Icon name="error-warning" className="size-4 shrink-0" />
+                <span role="status" className="min-w-0 flex-1 typography-meta">
+                  {t('sessions.scheduledTasks.editor.targetLoadFailed')}
+                </span>
+                <Button type="button" variant="ghost" size="default" onClick={() => setEligibilityAttempt((attempt) => attempt + 1)}>
+                  {t('sessions.scheduledTasks.editor.targetRetry')}
+                </Button>
+              </div>
+            ) : null}
+          </div>
         </SettingsStackedField>
       ) : null}
-                <div className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2">
-                  <div className="flex flex-col gap-1">
-                    <FieldLabel htmlFor="sched-name" required>{t('sessions.scheduledTasks.editor.taskName.label')}</FieldLabel>
-                    <Input
-                      id="sched-name"
-                      value={draft.name}
-                      onChange={(event) => setDraft((prev) => ({ ...prev, name: event.target.value }))}
-                      placeholder={t('sessions.scheduledTasks.editor.taskName.placeholder')}
-                      maxLength={80}
-                      className="w-full sm:max-w-[220px]"
-                    />
-                  </div>
+    </div>
+  );
 
+  const scheduleFields = (
+    <div className="@container flex flex-col gap-3">
                   <div className="flex flex-col gap-1">
                     <FieldLabel>{t('sessions.scheduledTasks.editor.scheduleType.label')}</FieldLabel>
                     <Select
@@ -1491,12 +1526,10 @@ export function ScheduledTaskEditorDialog(props: {
                     </Select>
                   </div>
 
-                </div>
-
           {draft.schedule.kind === 'cron' ? (
             <CronScheduleSection draft={draft} setDraft={setDraft} locale={locale} t={t} />
           ) : draft.schedule.kind === 'once' ? (
-            <div className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2">
+            <div className="grid gap-3">
               <div className="flex flex-col gap-1" ref={datePickerRef}>
                 <FieldLabel>{t('sessions.scheduledTasks.editor.date.label')}</FieldLabel>
                 <div className="relative">
@@ -1642,9 +1675,9 @@ export function ScheduledTaskEditorDialog(props: {
               </div>
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2">
+            <div className="grid gap-3 @min-[19rem]:grid-cols-[minmax(11.75rem,max-content)_minmax(0,1fr)]">
               {draft.schedule.kind === 'weekly' ? (
-                <div className="flex flex-col gap-1 sm:col-span-2">
+                <div className="flex flex-col gap-1 @min-[19rem]:col-span-2">
                   <FieldLabel>{t('sessions.scheduledTasks.editor.weekdays.label')}</FieldLabel>
                   <div className="flex flex-wrap gap-x-3 gap-y-2">
                     {orderedWeekdays.map((weekday) => {
@@ -1676,7 +1709,7 @@ export function ScheduledTaskEditorDialog(props: {
                 <FieldLabel>{t('sessions.scheduledTasks.editor.times.label')}</FieldLabel>
                 <div className="flex flex-col gap-2">
                   {draft.schedule.times.map((time, index) => (
-                    <div key={index} className="flex items-center gap-2">
+                    <div key={index} className="flex items-center gap-1.5">
                       <TimePill
                         value={time}
                         use24Hour={use24Hour}
@@ -1691,11 +1724,12 @@ export function ScheduledTaskEditorDialog(props: {
                         <Button
                           type="button"
                           size="icon"
-                          variant="ghost"
+                          variant="outline"
                           onClick={() => removeTimeAt(index)}
                           aria-label={t('sessions.scheduledTasks.editor.times.removeAria')}
+                          title={t('sessions.scheduledTasks.editor.times.removeAria')}
                         >
-                          <Icon name="close" className="h-4 w-4" />
+                          <Icon name="delete-bin" className="size-4" />
                         </Button>
                       ) : null}
                     </div>
@@ -1708,7 +1742,7 @@ export function ScheduledTaskEditorDialog(props: {
                 </div>
               </div>
 
-              <div className="flex flex-col gap-1">
+              <div className="flex min-w-0 flex-col gap-1">
                 <FieldLabel>{t('sessions.scheduledTasks.editor.timezone.label')}</FieldLabel>
                 <Select
                   value={draft.schedule.timezone}
@@ -1729,7 +1763,11 @@ export function ScheduledTaskEditorDialog(props: {
               </div>
             </div>
           )}
+    </div>
+  );
 
+  const executionFields = (
+    <div className="flex flex-col gap-3">
           <label className="inline-flex cursor-pointer items-center gap-2">
             <Checkbox
               checked={draft.execution.useDefaults}
@@ -1814,7 +1852,10 @@ export function ScheduledTaskEditorDialog(props: {
           </div>
           </>
           )}
+    </div>
+  );
 
+  const promptField = (
           <div className="flex flex-col gap-1">
             <FieldLabel htmlFor="sched-prompt" required>{t('sessions.scheduledTasks.editor.prompt.label')}</FieldLabel>
             <div className="relative">
@@ -1829,9 +1870,10 @@ export function ScheduledTaskEditorDialog(props: {
                   updateAutocompleteState(nextPrompt, cursorPosition);
                 }}
                 onKeyDown={handlePromptKeyDown}
-                rows={8}
+                rows={4}
+                aria-required="true"
                 placeholder={t('sessions.scheduledTasks.editor.prompt.placeholder')}
-                className="typography-meta min-h-[120px] max-h-[300px] resize-none overflow-y-auto"
+                className="typography-ui-label min-h-24 max-h-[300px] resize-none overflow-y-auto"
               />
 
               {showCommandAutocomplete ? (
@@ -1841,9 +1883,8 @@ export function ScheduledTaskEditorDialog(props: {
                   onCommandSelect={handleCommandSelect}
                   onClose={() => setShowCommandAutocomplete(false)}
                   style={{
-                    left: 0,
-                    top: 'auto',
-                    bottom: 'calc(100% + 6px)',
+                    top: 'calc(100% + 6px)',
+                    bottom: 'auto',
                     marginBottom: 0,
                     maxWidth: '100%',
                   }}
@@ -1858,9 +1899,8 @@ export function ScheduledTaskEditorDialog(props: {
                   onAgentSelect={handleAgentSelect}
                   onClose={() => setShowFileMention(false)}
                   style={{
-                    left: 0,
-                    top: 'auto',
-                    bottom: 'calc(100% + 6px)',
+                    top: 'calc(100% + 6px)',
+                    bottom: 'auto',
                     marginBottom: 0,
                     maxWidth: '100%',
                   }}
@@ -1874,9 +1914,8 @@ export function ScheduledTaskEditorDialog(props: {
                   onSnippetSelect={handleSnippetSelect}
                   onClose={() => setShowSnippetAutocomplete(false)}
                   style={{
-                    left: 0,
-                    top: 'auto',
-                    bottom: 'calc(100% + 6px)',
+                    top: 'calc(100% + 6px)',
+                    bottom: 'auto',
                     marginBottom: 0,
                     maxWidth: '100%',
                   }}
@@ -1884,7 +1923,46 @@ export function ScheduledTaskEditorDialog(props: {
               ) : null}
             </div>
           </div>
+  );
 
+  const formBody = (
+    <div className="@container flex flex-col gap-5">
+      <EditorSection title={t('sessions.scheduledTasks.editor.section.action')}>
+        <div className="flex flex-col gap-1">
+          <FieldLabel htmlFor="sched-name" required>{t('sessions.scheduledTasks.editor.taskName.label')}</FieldLabel>
+          <Input
+            id="sched-name"
+            value={draft.name}
+            onChange={(event) => setDraft((prev) => ({ ...prev, name: event.target.value }))}
+            placeholder={t('sessions.scheduledTasks.editor.taskName.placeholder')}
+            maxLength={80}
+            aria-required="true"
+          />
+        </div>
+        {promptField}
+      </EditorSection>
+      <div className="grid gap-5 @lg:grid-cols-2">
+        <EditorSection title={t('sessions.scheduledTasks.editor.section.schedule')}>
+          {scheduleFields}
+        </EditorSection>
+        <EditorSection title={t('sessions.scheduledTasks.editor.section.destination')}>
+          {destinationFields}
+        </EditorSection>
+      </div>
+      <div ref={advancedRef}>
+        <Collapsible open={advancedOpen} onOpenChange={setAdvancedOpen} className="oc-tile rounded-lg">
+          <CollapsibleTrigger className="group gap-3 px-3 py-2 focus-visible:bg-interactive-hover">
+            <span className="flex min-w-0 flex-col gap-0.5">
+              <span className="typography-ui-label font-medium">{t('sessions.scheduledTasks.editor.section.advanced')}</span>
+              <span className="typography-meta truncate text-muted-foreground" title={executionSummary}>{executionSummary}</span>
+            </span>
+            <Icon name="arrow-down-s" className={cn('size-4 shrink-0', advancedOpen && 'rotate-180')} />
+          </CollapsibleTrigger>
+          <CollapsibleContent className="px-3 pt-1 pb-3">
+            {executionFields}
+          </CollapsibleContent>
+        </Collapsible>
+      </div>
           {draft.sessionMode === 'new' && draft.execution.goalEnabled ? (
           <div className="flex flex-wrap items-center gap-x-8 gap-y-2">
               <label className="inline-flex cursor-pointer items-center gap-2">
@@ -1920,7 +1998,7 @@ export function ScheduledTaskEditorDialog(props: {
   );
 
   const footerRow = (
-    <div className="flex items-center justify-between gap-3">
+    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
       <label className="inline-flex items-center gap-2">
         <Checkbox
           checked={draft.enabled}
@@ -1930,7 +2008,7 @@ export function ScheduledTaskEditorDialog(props: {
         <span className="typography-meta">{t('sessions.scheduledTasks.editor.enabled.label')}</span>
       </label>
 
-      <div className="flex items-center gap-2">
+      <div className="ms-auto flex flex-wrap items-center justify-end gap-2">
         {draft.sessionMode === 'new' ? <>
         <Tooltip>
           <TooltipTrigger asChild>
@@ -2037,13 +2115,13 @@ export function ScheduledTaskEditorDialog(props: {
 
         <ScrollShadow
           className="flex-1 min-h-0 overflow-auto [scrollbar-gutter:stable_both-edges]"
-          size={64}
+          size={20}
           hideTopShadow
         >
-          <div className="mx-auto w-full max-w-2xl px-4 sm:px-6 pb-5">{formBody}</div>
+          <div className="w-full px-4 pb-5 sm:px-6">{formBody}</div>
         </ScrollShadow>
 
-        <div className="shrink-0 px-4 sm:px-6 py-3">
+        <div className="shrink-0 border-t border-border/50 px-4 py-3 sm:px-6">
           <div className="mx-auto w-full max-w-2xl">{footerRow}</div>
         </div>
       </DialogContent>
