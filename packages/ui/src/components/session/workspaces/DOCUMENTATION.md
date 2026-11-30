@@ -42,6 +42,13 @@ scope; a background refresh failure retains the last successful list.
 
 ## Decisions
 
+### Why disclosure is separate from scope selection
+
+The wide scheduler rail shows folders under their workspace. By default, only
+the selected workspace's folders are open. The chevron changes visibility
+without selecting a scope or loading a task list. Its override lasts only while
+the scheduler is open. The narrow picker always offers every folder.
+
 ### Why Base UI owns tab interaction
 
 Base UI Tabs provides linked tabs and panels, roving keyboard focus and locale-aware arrow navigation. The controls reuse the shared recessed pill track and raised selection styling. Kept-mounted panels preserve unsaved editor fields across tab changes.

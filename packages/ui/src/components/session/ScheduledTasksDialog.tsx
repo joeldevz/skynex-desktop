@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { Button } from '@/components/ui/button';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
 import { toast } from '@/components/ui';
@@ -282,6 +283,7 @@ export function ScheduledTasksView({ layout, onLeave }: {
     ...projects.map((project) => ({ key: `legacy:${encodeURIComponent(project.id)}`, ownerId: project.id, kind: 'legacyProject' as const, project })),
   ], [chatsAvailable, workspaces, projects]);
   const [selectedScopeKey, setSelectedScopeKey] = React.useState<string>('chats');
+  const [folderDisclosure, setFolderDisclosure] = React.useState(() => new Map<string, boolean>());
   // Ownership of the task flow lives in refs, decided in one place:
   // - `selectedProjectRef` mirrors the selection the moment it changes, so an
   //   async continuation can compare against it without waiting for a render;
@@ -639,7 +641,7 @@ export function ScheduledTasksView({ layout, onLeave }: {
       aria-current={selectedScopeKey === scope.key ? 'page' : undefined}
       className={cn(
         'flex w-full min-w-0 items-center rounded-md px-2 py-1.5 text-start typography-ui-label focus-visible:bg-interactive-hover focus-visible:outline-none',
-        scope.kind === 'folder' && 'ps-7',
+        scope.kind === 'folder' && 'typography-meta',
         selectedScopeKey === scope.key
           ? 'bg-interactive-selection text-foreground'
           : 'text-muted-foreground hover:bg-interactive-hover/50 hover:text-foreground',
@@ -648,6 +650,34 @@ export function ScheduledTasksView({ layout, onLeave }: {
       {label}
     </button>
   );
+
+  const renderWorkspaceScope = (scope: ScheduledTaskListScope) => {
+    const workspace = workspaces.find((entry) => entry.id === scope.workspaceId);
+    if (!workspace) return null;
+    const folders = scopes.filter((entry) => entry.kind === 'folder' && entry.workspaceId === workspace.id);
+    if (!folders.length) return renderScopeButton(scope, scopeLabel(scope));
+    const open = folderDisclosure.get(workspace.id) ?? selectedScope?.workspaceId === workspace.id;
+    const label = t(open ? 'sessions.sidebar.group.collapseAria' : 'sessions.sidebar.group.expandAria', { label: formatWorkspaceLabel(workspace.name) });
+    return (
+      <Collapsible
+        key={scope.key}
+        open={open}
+        onOpenChange={(next) => setFolderDisclosure((previous) => new Map(previous).set(workspace.id, next))}
+      >
+        <div className="flex items-center gap-0.5">
+          {renderScopeButton(scope, scopeLabel(scope))}
+          <CollapsibleTrigger asChild className="w-auto shrink-0 px-1.5 focus-visible:bg-interactive-hover">
+            <Button variant="ghost" size="sm" aria-label={label} title={label}>
+              <Icon name={open ? 'arrow-down-s' : 'arrow-right-s'} className="size-4 text-muted-foreground" />
+            </Button>
+          </CollapsibleTrigger>
+        </div>
+        <CollapsibleContent className="ms-3.5 space-y-0.5 border-s border-border/60 ps-2">
+          {folders.map((folder) => renderScopeButton(folder, scopeLabel(folder)))}
+        </CollapsibleContent>
+      </Collapsible>
+    );
+  };
 
   const tasksList = (
     <div>
@@ -868,7 +898,7 @@ export function ScheduledTasksView({ layout, onLeave }: {
         // so the page itself only carries the close affordance.
         <div className="absolute inset-0 z-10 flex flex-col bg-background">
           <div className="@container flex min-h-0 flex-1">
-            <nav aria-label={t('sessions.scheduledTasks.dialog.project.label')} className="hidden w-52 shrink-0 flex-col border-e border-border/50 @3xl:flex">
+            <nav aria-label={t('sessions.scheduledTasks.dialog.project.label')} className="hidden w-56 shrink-0 flex-col border-e border-border/50 @3xl:flex">
               <div className="flex-1 space-y-0.5 overflow-y-auto p-2">
                 <p className="px-2 py-2 typography-meta font-medium text-muted-foreground">{t('sessions.scheduledTasks.dialog.project.label')}</p>
                 {!scopes.length ? (
@@ -876,8 +906,17 @@ export function ScheduledTasksView({ layout, onLeave }: {
                     {t('sessions.scheduledTasks.dialog.project.empty')}
                   </div>
                 ) : null}
-                {scopes.filter((scope) => scope.kind !== 'legacyProject').map((scope) => renderScopeButton(scope, scopeLabel(scope)))}
-                {projects.length ? <details className="pt-2"><summary className="cursor-pointer px-2 py-1.5 typography-meta text-muted-foreground">{t('sessions.scheduledTasks.dialog.legacyProjects')}</summary>{scopes.filter((scope) => scope.kind === 'legacyProject').map((scope) => renderScopeButton(scope, scopeLabel(scope)))}</details> : null}
+                {scopes.filter((scope) => scope.kind === 'chats' || scope.kind === 'workspace').map((scope) => (
+                  scope.kind === 'workspace' ? renderWorkspaceScope(scope) : renderScopeButton(scope, scopeLabel(scope))
+                ))}
+                {projects.length ? (
+                  <details className="mt-2 border-t border-border/50 pt-2">
+                    <summary className="cursor-pointer rounded-md px-2 py-1.5 typography-meta text-muted-foreground focus-visible:bg-interactive-hover focus-visible:outline-none">
+                      {t('sessions.scheduledTasks.dialog.legacyProjects')}
+                    </summary>
+                    {scopes.filter((scope) => scope.kind === 'legacyProject').map((scope) => renderScopeButton(scope, scopeLabel(scope)))}
+                  </details>
+                ) : null}
               </div>
             </nav>
             <div className="min-w-0 flex-1 overflow-y-auto px-4 py-4 @3xl:px-6">
