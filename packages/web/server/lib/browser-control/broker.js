@@ -36,6 +36,7 @@ export class BrowserControlError extends Error {
 
 export const createBrowserControlBroker = ({
   emitRequest,
+  emitCancel,
   createId,
   setTimer = setTimeout,
   clearTimer = clearTimeout,
@@ -65,7 +66,7 @@ export const createBrowserControlBroker = ({
     };
 
     const onAbort = signal
-      ? () => settle(requestId, { ok: false, message: 'Browser action was cancelled', status: 499 })
+      ? () => { if (settle(requestId, { ok: false, message: 'Browser action was cancelled', status: 499 })) emitCancel?.(requestId); }
       : null;
     if (signal) {
       if (signal.aborted) {
@@ -76,11 +77,11 @@ export const createBrowserControlBroker = ({
     }
 
     const timer = setTimer(() => {
-      settle(requestId, {
+      if (settle(requestId, {
         ok: false,
         message: `The in-app browser did not respond within ${Math.round(boundedTimeout / 1000)}s`,
         status: 504,
-      });
+      })) emitCancel?.(requestId);
     }, boundedTimeout);
 
     pending.set(requestId, { finish, timer, claimed: false });
@@ -97,6 +98,8 @@ export const createBrowserControlBroker = ({
      * Rejects with a BrowserControlError the agent can act on.
      */
     request(action, parameters = {}, { timeoutMs = DEFAULT_TIMEOUT_MS, signal, context } = {}) {
+      const cancelled = () => new BrowserControlError('Browser action was cancelled', 499);
+      if (signal?.aborted) return Promise.reject(cancelled());
       const requestId = typeof createId === 'function' ? createId() : `browser-${Date.now()}-${pending.size}`;
       const boundedTimeout = Math.min(Math.max(1_000, Number(timeoutMs) || DEFAULT_TIMEOUT_MS), MAX_TIMEOUT_MS);
 
@@ -124,7 +127,12 @@ export const createBrowserControlBroker = ({
         503,
       );
 
-      if (publish()) return track(requestId, boundedTimeout, signal);
+      const published = publish();
+      if (signal?.aborted) {
+        if (published) emitCancel?.(requestId);
+        return Promise.reject(cancelled());
+      }
+      if (published) return track(requestId, boundedTimeout, signal);
       if (!(connectGraceMs > 0)) return Promise.reject(unavailable());
 
       // A desktop client that is reconnecting (just launched, waking from
@@ -135,12 +143,19 @@ export const createBrowserControlBroker = ({
         let timer = null;
         const onAbort = () => {
           clearTimer(timer);
-          reject(new BrowserControlError('Browser action was cancelled', 499));
+          signal?.removeEventListener('abort', onAbort);
+          reject(cancelled());
         };
         if (signal?.aborted) { onAbort(); return; }
         signal?.addEventListener('abort', onAbort, { once: true });
         const retry = () => {
-          if (publish()) {
+          if (signal?.aborted) { onAbort(); return; }
+          const published = publish();
+          if (signal?.aborted) {
+            if (published) emitCancel?.(requestId);
+            return;
+          }
+          if (published) {
             signal?.removeEventListener('abort', onAbort);
             track(requestId, boundedTimeout, signal).then(resolve, reject);
             return;

@@ -1,6 +1,9 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
+import { z } from 'zod';
+
+const binNameSchema = z.string().trim().toLowerCase();
 
 function normalizeCliEntryPath(filePath, realpath = fs.realpathSync) {
   if (typeof filePath !== 'string' || filePath.trim().length === 0) {
@@ -44,7 +47,10 @@ function isModuleCliExecution(
     }
     if (Array.isArray(expectedBinName)) {
       const parsedEntryName = path.parse(normalizedEntryPath).name.toLowerCase();
-      return expectedBinName.some((name) => typeof name === 'string' && parsedEntryName === name.trim().toLowerCase());
+      return expectedBinName.some((name) => {
+        const parsed = binNameSchema.safeParse(name);
+        return parsed.success && parsedEntryName === parsed.data;
+      });
     }
 
     return false;

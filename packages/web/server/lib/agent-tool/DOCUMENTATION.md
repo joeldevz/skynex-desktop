@@ -16,7 +16,8 @@ are separate tools for capabilities the user can enable independently:
   Like the control tool, a stale plugin is not refused: the CLI runs the same
   actions, so the service cannot tell an agent call from a CLI one.
 - `skynex_web` — looking at and interacting with the page in the Skynex
-  browser panel. Enabled while `agentWebToolEnabled` is not `false`.
+  browser panel, including integrated desktop profile listing, creation, and
+  explicitly targeted opens. Enabled while `agentWebToolEnabled` is not `false`.
 - `skynex_whiteboard` — persistent workspace whiteboards, enabled while
   `agentWhiteboardToolEnabled` is not `false`. Its edits use revisioned element
   operations and shared board-level undo (`../whiteboards/DOCUMENTATION.md`).
@@ -302,6 +303,8 @@ past the 2048-character cut.
   per-request way to skip the environment proxy.
 - Inputs map to a fixed action and parameter allowlist. There is no arbitrary
   CLI, shell, route, or URL forwarding.
+- The browser tool can list and create profiles, but cannot request profile
+  deletion. The user starts deletion in the desktop interface.
 - Session/worktree deletion and project-path registration are not exposed.
   OpenCode's own `worktree_remove` stays available to the agent, behind the
   `edit` permission, so the control tool's description says only that this
@@ -348,3 +351,5 @@ retired plugin cannot dispatch an action from a different capability.
 An unresolvable action lists the calling tool's supported actions. The native
 knowledge and memory tools have no registration, schemas or dispatch actions.
 Their historical files remain untouched.
+
+The browser tool can request user control with a reason and bounded timeout for actions requiring the user.

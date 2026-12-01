@@ -4,6 +4,7 @@ import test from 'node:test';
 import {
   browserPanelPermissionAuditDetails,
   browserPanelWindowOpenTarget,
+  createBrowserPanelContentsResolver,
   plainChromeUserAgent,
   shouldAllowBrowserPanelCertificateError,
   shouldAllowBrowserPanelPermission,
@@ -138,4 +139,86 @@ test('plainChromeUserAgent drops the app and Electron tokens', () => {
   );
   const chrome = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36';
   assert.equal(plainChromeUserAgent(chrome), chrome);
+});
+
+const fixtureContentsId = 17;
+
+const panelContentsFixture = () => {
+  const session = { label: 'panel session' };
+  const otherPanelSession = { label: 'other panel session' };
+  const owner = { label: 'owner' };
+  const guest = { session, getType: () => 'webview', isDestroyed: () => false };
+  const fixture = {
+    owner,
+    guest,
+    target: guest,
+    attachment: { host: owner, session },
+    otherPanelSession,
+  };
+  const resolve = createBrowserPanelContentsResolver({
+    lookupContents: (id) => id === fixtureContentsId ? fixture.target : undefined,
+    isPanelSession: (candidate) => candidate === session || candidate === otherPanelSession,
+    attachmentOf: (target) => target === guest ? fixture.attachment : undefined,
+  });
+  return { fixture, resolve };
+};
+
+test('resolves an attached live panel webview for its owner', () => {
+  const { fixture, resolve } = panelContentsFixture();
+  assert.equal(resolve(fixtureContentsId, fixture.owner), fixture.guest);
+});
+
+test('refuses to resolve a panel webview for a different owner', () => {
+  const { resolve } = panelContentsFixture();
+  assert.throws(() => resolve(fixtureContentsId, { label: 'different owner' }), Error);
+});
+
+test('refuses to resolve a panel webview without a sender', () => {
+  const { resolve } = panelContentsFixture();
+  assert.throws(() => resolve(fixtureContentsId, undefined), Error);
+});
+
+test('refuses to resolve a panel webview whose attachment has no owner', () => {
+  const { fixture, resolve } = panelContentsFixture();
+  fixture.attachment.host = undefined;
+  assert.throws(() => resolve(fixtureContentsId, fixture.owner), Error);
+});
+
+test('refuses to resolve a panel webview without an attachment', () => {
+  const { fixture, resolve } = panelContentsFixture();
+  fixture.attachment = undefined;
+  assert.throws(() => resolve(fixtureContentsId, fixture.owner), Error);
+});
+
+test('denies a correctly owned attachment without an authoritative session', () => {
+  const { fixture, resolve } = panelContentsFixture();
+  assert.equal(resolve(fixtureContentsId, fixture.owner), fixture.guest);
+
+  fixture.attachment = { host: fixture.owner };
+  assert.throws(() => resolve(fixtureContentsId, fixture.owner), {
+    name: 'Error',
+    message: 'Browser panel attachment has no authoritative session',
+  });
+});
+
+test('refuses to resolve an attachment whose session differs from the webview session', () => {
+  const { fixture, resolve } = panelContentsFixture();
+  fixture.attachment.session = fixture.otherPanelSession;
+  assert.throws(() => resolve(fixtureContentsId, fixture.owner), Error);
+});
+
+test('keeps invalid IDs, missing and destroyed contents, and non-panel sessions denied', () => {
+  const { fixture, resolve } = panelContentsFixture();
+  for (const rawId of [undefined, 'not a number', -1, Infinity]) {
+    assert.throws(() => resolve(rawId, fixture.owner), /webContentsId is required/);
+  }
+  fixture.target = undefined;
+  assert.throws(() => resolve(fixtureContentsId, fixture.owner), /WebContents not found/);
+  fixture.target = fixture.guest;
+  fixture.guest.isDestroyed = () => true;
+  assert.throws(() => resolve(fixtureContentsId, fixture.owner), /WebContents not found/);
+  fixture.guest.isDestroyed = () => false;
+  fixture.guest.session = { label: 'outside the panel' };
+  fixture.attachment.session = fixture.guest.session;
+  assert.throws(() => resolve(fixtureContentsId, fixture.owner), /not a browser panel page/);
 });

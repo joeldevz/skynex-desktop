@@ -13,6 +13,11 @@ describe('goal progress decision', () => {
     expect(decideProgress({ all_done: 0.9, remaining: 0.1, needs_user: 0.7 })).toBe('blocked');
   });
 
+  it('continues with independent work despite a reported user dependency', () => {
+    expect(decideProgress({ all_done: 0.1, remaining: 0.9, needs_user: 0.9 })).toBe('continue');
+    expect(decideProgress({ all_done: 0.1, remaining: 0.1, needs_user: 0.9 })).toBe('blocked');
+  });
+
   it('completes only when all is done and nothing is left for the agent', () => {
     expect(decideProgress({ all_done: 0.9, remaining: 0.1, needs_user: 0.1 })).toBe('complete');
     expect(decideProgress({ all_done: 0.9, remaining: 0.6, needs_user: 0.1 })).toBe('continue');
@@ -53,6 +58,13 @@ describe('small model answers', () => {
   it('asks the same three questions Jev gets', () => {
     const prompt = buildSmallModelAuditPrompt({ objective: 'Ship it', answer: 'Done.' });
     for (const id of ['all_done', 'remaining', 'needs_user']) expect(prompt).toContain(`${id}:`);
-    expect(prompt).toContain('<objective>\nShip it\n</objective>');
+    expect(prompt).toContain('Evidence (JSON):\n{"objective":"Ship it","answer":"Done."}');
+  });
+
+  it('keeps multiline reports inside a single evidence record', () => {
+    const answer = 'Backend pending.\nFrontend needs access.';
+    const prompt = buildSmallModelAuditPrompt({ objective: 'Finish both', answer });
+    const evidenceLine = prompt.split('\n').find((line) => line.startsWith('{"objective":'));
+    expect(JSON.parse(evidenceLine)).toEqual({ objective: 'Finish both', answer });
   });
 });

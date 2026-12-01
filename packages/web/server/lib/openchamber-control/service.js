@@ -1,15 +1,16 @@
 import { asNonEmptyString, isBoolean } from '../shared/guards.js';
 import path from 'node:path';
 import { OpenCode } from '@opencode/client';
+import { z } from 'zod';
 import { OpenChamberControlError, asControlError } from './error.js';
 import { OPENCHAMBER_ALL_ACTIONS } from './actions.js';
-import { writeScreenshot } from './screenshots.js';
 import { createPageAnswers, createRenderPageAction } from './render-page.js';
 import { createWorkNamer } from '../openchamber-sessions/work-naming.js';
 
 const DEFAULT_WAIT_TIMEOUT_SECONDS = 600;
 const MAX_WAIT_TIMEOUT_SECONDS = 86_400;
 const WAIT_POLL_INTERVAL_MS = 500;
+const browserProfileIdSchema = z.string().regex(/^(?:Main|[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/);
 // One service, both capabilities: which tool asked is the caller's concern.
 const CONTROL_ACTIONS = new Set(OPENCHAMBER_ALL_ACTIONS);
 // models.search ranks a favorite 2 and a recent model 1.
@@ -676,11 +677,47 @@ export const createOpenChamberControlService = (dependencies) => {
    */
   const browserAction = async (action, input, signal, contextDirectory, contextSessionId) => {
     const parameters = {};
+    if (action === 'browser.profiles.list') {
+      return browserControl.request(action, parameters, {
+        signal,
+        timeoutMs: 20_000,
+        context: {
+          directory: asNonEmptyString(contextDirectory),
+          sessionId: asNonEmptyString(contextSessionId),
+        },
+      });
+    }
+    if (action === 'browser.profiles.create') {
+      const name = asNonEmptyString(input.name);
+      if (!name) throw new OpenChamberControlError('name is required for browser.profiles.create', 400);
+      if (name.length > 80) throw new OpenChamberControlError('name must be at most 80 characters', 400);
+      return browserControl.request(action, { name }, {
+        signal,
+        timeoutMs: 20_000,
+        context: {
+          directory: asNonEmptyString(contextDirectory),
+          sessionId: asNonEmptyString(contextSessionId),
+        },
+      });
+    }
     // Any action may name a tab; the browser that issued the id resolves it.
     const tabId = asNonEmptyString(input.tabId);
     if (tabId) {
       if (tabId.length > 128) throw new OpenChamberControlError('tabId must be an id from browser.snapshot tabs', 400);
       parameters.tabId = tabId;
+    }
+
+    if (action === 'browser.requestControl') {
+      const reason = asNonEmptyString(input.reason);
+      if (!reason) throw new OpenChamberControlError('reason is required', 400);
+      if (reason.length > 160) throw new OpenChamberControlError('reason must be at most 160 characters', 400);
+      const timeoutSeconds = input.timeoutSeconds === undefined ? 100 : input.timeoutSeconds;
+      if (!Number.isInteger(timeoutSeconds) || timeoutSeconds < 10 || timeoutSeconds > 110) throw new OpenChamberControlError('timeoutSeconds must be an integer from 10 to 110', 400);
+      parameters.reason = reason;
+      parameters.timeoutSeconds = timeoutSeconds;
+      return browserControl.request(action, parameters, { signal, timeoutMs: (timeoutSeconds + 5) * 1000, context: {
+        directory: asNonEmptyString(contextDirectory), sessionId: asNonEmptyString(contextSessionId),
+      } });
     }
 
     const readViewport = (required) => {
@@ -696,16 +733,6 @@ export const createOpenChamberControlService = (dependencies) => {
     };
 
     if (action === 'browser.resize') readViewport(true);
-
-    if (action === 'browser.capture') {
-      const label = asNonEmptyString(input.label);
-      if (label) parameters.label = label;
-      const selector = asNonEmptyString(input.selector);
-      if (selector) parameters.selector = selector;
-      if (input.fullPage !== undefined && typeof input.fullPage !== 'boolean') throw new OpenChamberControlError('fullPage must be a boolean', 400);
-      if (input.fullPage === true) parameters.fullPage = true;
-      if (selector && input.fullPage === true) throw new OpenChamberControlError('browser.capture cannot combine selector and fullPage', 400);
-    }
 
     if (action === 'browser.press') {
       const key = asNonEmptyString(input.key);
@@ -752,6 +779,16 @@ export const createOpenChamberControlService = (dependencies) => {
         throw new OpenChamberControlError('url must use http or https', 400);
       }
       parameters.url = parsed.toString();
+      if (input.profileId !== undefined) {
+        const profileId = browserProfileIdSchema.safeParse(input.profileId);
+        if (!profileId.success) {
+          throw new OpenChamberControlError('profileId must be Main or a canonical lowercase UUID v4 from browser.profiles.list', 400);
+        }
+        if (parameters.tabId !== undefined) {
+          throw new OpenChamberControlError('profileId cannot be combined with tabId; explicit profile opens create a background tab', 400);
+        }
+        parameters.profileId = profileId.data;
+      }
     }
 
     if (action === 'browser.click') {
@@ -822,42 +859,7 @@ export const createOpenChamberControlService = (dependencies) => {
       directory: asNonEmptyString(contextDirectory),
       sessionId: asNonEmptyString(contextSessionId),
     };
-    const result = await browserControl.request(action, parameters, { signal, timeoutMs, context });
-
-    // The image is written here rather than in the renderer: the file belongs
-    // beside the code it documents, and the client that took it may be on a
-    // different machine than the repository.
-    if (action === 'browser.capture') {
-      const directory = asNonEmptyString(input.directory) || asNonEmptyString(contextDirectory);
-      if (!directory) {
-        throw new OpenChamberControlError('directory is required to save a screenshot', 400);
-      }
-      const capture = result && typeof result === 'object' ? result : {};
-      const saved = await writeScreenshot({
-        directory,
-        base64: capture.base64,
-        mime: capture.mime,
-        label: input.label,
-      });
-      // The base64 never goes back to the caller: it is large, and the path is
-      // what an answer, a commit, or a review can actually use.
-      return {
-        path: saved.path,
-        // Saving the file is only half of showing it. Chat collects the image
-        // paths written in a finished answer and renders them below it, so the
-        // agent is told the one thing it cannot infer: that writing the path is
-        // what puts the picture in front of the user.
-        hint: `Write ![](${saved.path}) in your reply to show this image to the user; it is rendered under your message.`,
-        url: capture.url ?? null,
-        title: capture.title ?? null,
-        viewport: capture.viewport ?? null,
-        width: capture.width ?? null,
-        height: capture.height ?? null,
-        ...(capture.truncated === true ? { truncated: true } : {}),
-      };
-    }
-
-    return result;
+    return browserControl.request(action, parameters, { signal, timeoutMs, context });
   };
 
   const execute = async (action, input = {}, contextDirectory, options = {}) => {

@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { Button } from '@/components/ui/button';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
 import { toast } from '@/components/ui';
@@ -243,9 +244,8 @@ const toneStyle = (tone: StatusTone): React.CSSProperties => {
     return {};
   }
   return {
-    color: `var(--status-${tone})`,
+    color: `var(--status-${tone}-text)`,
     backgroundColor: `var(--status-${tone}-background)`,
-    borderColor: `var(--status-${tone}-border)`,
   };
 };
 
@@ -283,6 +283,7 @@ export function ScheduledTasksView({ layout, onLeave }: {
     ...projects.map((project) => ({ key: `legacy:${encodeURIComponent(project.id)}`, ownerId: project.id, kind: 'legacyProject' as const, project })),
   ], [chatsAvailable, workspaces, projects]);
   const [selectedScopeKey, setSelectedScopeKey] = React.useState<string>('chats');
+  const [folderDisclosure, setFolderDisclosure] = React.useState(() => new Map<string, boolean>());
   // Ownership of the task flow lives in refs, decided in one place:
   // - `selectedProjectRef` mirrors the selection the moment it changes, so an
   //   async continuation can compare against it without waiting for a render;
@@ -299,6 +300,8 @@ export function ScheduledTasksView({ layout, onLeave }: {
   // Start in loading state so the first frame after open shows the spinner,
   // not an empty/select-project flash before the fetch effect runs.
   const [loading, setLoading] = React.useState(true);
+  const [failedScopeKey, setFailedScopeKey] = React.useState<string | null>(null);
+  const foregroundLoadRef = React.useRef<string | null>(null);
   const [editorOpen, setEditorOpen] = React.useState(false);
   const [editorTask, setEditorTask] = React.useState<ScheduledTask | null>(null);
   const [mutatingTaskID, setMutatingTaskID] = React.useState<string | null>(null);
@@ -330,6 +333,7 @@ export function ScheduledTasksView({ layout, onLeave }: {
     }
     const request = taskRequestGate.begin(scope.key);
     if (!options?.silent) {
+      foregroundLoadRef.current = scope.key;
       setLoading(true);
     }
     try {
@@ -352,13 +356,15 @@ export function ScheduledTasksView({ layout, onLeave }: {
         }
         return (a.state?.nextRunAt || Number.MAX_SAFE_INTEGER) - (b.state?.nextRunAt || Number.MAX_SAFE_INTEGER);
       });
+      if (scope.key === selectedScopeRef.current) setFailedScopeKey(null);
       commitTaskList(scope.key, scope.ownerId, nextTasks);
     } catch (error) {
-      if (!taskRequestGate.isLatest(scope.key, request)) {
+      if (!mayEndTaskLoad(taskRequestGate, scope.key, request, selectedScopeRef.current)) {
         return;
       }
       toast.error(error instanceof Error ? error.message : t('sessions.scheduledTasks.dialog.toast.loadFailed'));
-      if (!options?.silent) {
+      if (foregroundLoadRef.current === scope.key) {
+        setFailedScopeKey(scope.key);
         commitTaskList(scope.key, scope.ownerId, []);
       }
     } finally {
@@ -366,6 +372,7 @@ export function ScheduledTasksView({ layout, onLeave }: {
       // or not. A response for another scope is refused by commitTaskList
       // and must not clear the new selection's pending load either.
       if (mayEndTaskLoad(taskRequestGate, scope.key, request, selectedScopeRef.current)) {
+        foregroundLoadRef.current = null;
         setLoading(false);
       }
     }
@@ -583,7 +590,7 @@ export function ScheduledTasksView({ layout, onLeave }: {
       <span className="truncate">{t('sessions.scheduledTasks.dialog.project.chats')}</span>
     </span>
   );
-  const scopeLabel = (scope: ScheduledTaskListScope) => {
+  const scopeLabel = (scope: ScheduledTaskListScope, includeParent = false) => {
     if (scope.kind === 'chats') return chatsLabel;
     if (scope.kind === 'legacyProject' && scope.project) return <span className="inline-flex min-w-0 items-center gap-1.5"><Icon name="folder" className="h-3.5 w-3.5 shrink-0" /><span className="truncate">{scope.project.label?.trim() || formatDirectoryName(scope.project.path, homeDirectory || undefined)}</span></span>;
     const workspace = workspaces.find((item) => item.id === scope.workspaceId);
@@ -592,7 +599,8 @@ export function ScheduledTasksView({ layout, onLeave }: {
     const text = scope.kind === 'folder' && folder
       ? formatWorkspaceLabel(folder.path.replace(/\\+$/, '').split(/[\\/]/).at(-1) || folder.path)
       : formatWorkspaceLabel(workspace.name);
-    return <span className="inline-flex min-w-0 items-center gap-1.5"><Icon name={scope.kind === 'folder' ? 'folder' : 'stack'} className="h-3.5 w-3.5 shrink-0" /><span className="truncate">{text}</span></span>;
+    const label = includeParent && folder ? `${formatWorkspaceLabel(workspace.name)} · ${text}` : text;
+    return <span className="inline-flex min-w-0 items-center gap-1.5"><Icon name={scope.kind === 'folder' ? 'folder' : 'stack'} className="h-3.5 w-3.5 shrink-0" /><span dir="auto" className="truncate" title={label}>{label}</span></span>;
   };
   const selectScopeAndLoad = (scope: ScheduledTaskListScope) => {
     selectScope(scope.key);
@@ -600,7 +608,6 @@ export function ScheduledTasksView({ layout, onLeave }: {
   };
   const projectSelector = (
     <div className="flex flex-col items-start gap-1">
-      <span className="typography-meta text-muted-foreground">{t('sessions.scheduledTasks.dialog.project.label')}</span>
       <Select
         value={selectedScopeKey}
         onValueChange={(value) => {
@@ -608,8 +615,8 @@ export function ScheduledTasksView({ layout, onLeave }: {
           if (scope) selectScopeAndLoad(scope);
         }}
       >
-        <SelectTrigger className="w-full">
-          <SelectValue>{selectedScope ? scopeLabel(selectedScope) : t('sessions.scheduledTasks.dialog.project.placeholder')}</SelectValue>
+        <SelectTrigger aria-label={t('sessions.scheduledTasks.dialog.project.label')} className="max-w-full">
+          <SelectValue>{selectedScope ? scopeLabel(selectedScope, true) : t('sessions.scheduledTasks.dialog.project.placeholder')}</SelectValue>
         </SelectTrigger>
         <SelectContent>
           {scopes.filter((scope) => scope.kind !== 'legacyProject').map((scope) => <SelectItem key={scope.key} value={scope.key} className={scope.kind === 'folder' ? 'ps-7' : undefined}>{scopeLabel(scope)}</SelectItem>)}
@@ -626,20 +633,15 @@ export function ScheduledTasksView({ layout, onLeave }: {
     setEditorOpen(true);
   };
 
-  const selectProject = (nextProjectID: string) => {
-    const scope = scopes.find((item) => item.key === nextProjectID);
-    if (scope) selectScopeAndLoad(scope);
-  };
-
   const renderScopeButton = (scope: ScheduledTaskListScope, label: React.ReactNode) => (
     <button
       key={scope.key}
       type="button"
-      onClick={() => selectProject(scope.key)}
+      onClick={() => selectScopeAndLoad(scope)}
       aria-current={selectedScopeKey === scope.key ? 'page' : undefined}
       className={cn(
-        'flex w-full min-w-0 items-center rounded-md px-2 py-1.5 text-start typography-ui-label focus-visible:outline-none',
-        scope.kind === 'folder' && 'ps-7',
+        'flex w-full min-w-0 items-center rounded-md px-2 py-1.5 text-start typography-ui-label focus-visible:bg-interactive-hover focus-visible:outline-none',
+        scope.kind === 'folder' && 'typography-meta',
         selectedScopeKey === scope.key
           ? 'bg-interactive-selection text-foreground'
           : 'text-muted-foreground hover:bg-interactive-hover/50 hover:text-foreground',
@@ -649,18 +651,62 @@ export function ScheduledTasksView({ layout, onLeave }: {
     </button>
   );
 
+  const renderWorkspaceScope = (scope: ScheduledTaskListScope) => {
+    const workspace = workspaces.find((entry) => entry.id === scope.workspaceId);
+    if (!workspace) return null;
+    const folders = scopes.filter((entry) => entry.kind === 'folder' && entry.workspaceId === workspace.id);
+    if (!folders.length) return renderScopeButton(scope, scopeLabel(scope));
+    const open = folderDisclosure.get(workspace.id) ?? selectedScope?.workspaceId === workspace.id;
+    const label = t(open ? 'sessions.sidebar.group.collapseAria' : 'sessions.sidebar.group.expandAria', { label: formatWorkspaceLabel(workspace.name) });
+    return (
+      <Collapsible
+        key={scope.key}
+        open={open}
+        onOpenChange={(next) => setFolderDisclosure((previous) => new Map(previous).set(workspace.id, next))}
+      >
+        <div className="flex items-center gap-0.5">
+          {renderScopeButton(scope, scopeLabel(scope))}
+          <CollapsibleTrigger asChild className="w-auto shrink-0 px-1.5 focus-visible:bg-interactive-hover">
+            <Button variant="ghost" size="sm" aria-label={label} title={label}>
+              <Icon name={open ? 'arrow-down-s' : 'arrow-right-s'} className="size-4 text-muted-foreground" />
+            </Button>
+          </CollapsibleTrigger>
+        </div>
+        <CollapsibleContent className="ms-3.5 space-y-0.5 border-s border-border/60 ps-2">
+          {folders.map((folder) => renderScopeButton(folder, scopeLabel(folder)))}
+        </CollapsibleContent>
+      </Collapsible>
+    );
+  };
+
   const tasksList = (
-      <div className="min-h-[280px]">
-      {loading ? (
-        <div className="flex items-center gap-2 typography-meta text-muted-foreground">
-          <Icon name="loader-4" className="h-4 w-4 animate-spin" /> {t('sessions.scheduledTasks.dialog.loading')}
+    <div>
+      {!selectedScope ? (
+        <p className="oc-tile rounded-lg px-4 py-6 typography-meta text-muted-foreground">{t('sessions.scheduledTasks.dialog.empty.selectProject')}</p>
+      ) : loading ? (
+        <div role="status" className="oc-tile flex min-h-40 items-center justify-center gap-2 rounded-lg typography-meta text-muted-foreground">
+          <Spinner className="size-4" /> {t('sessions.scheduledTasks.dialog.loading')}
+        </div>
+      ) : failedScopeKey === selectedScope.key ? (
+        <div className="flex min-h-40 flex-col items-center justify-center gap-3 rounded-lg px-4 py-6 text-center" style={toneStyle('error')}>
+          <p role="alert" className="typography-ui-label">{t('sessions.scheduledTasks.dialog.toast.loadFailed')}</p>
+          <Button size="sm" variant="outline" onClick={() => void reloadTasks(selectedScope)}>
+            <Icon name="refresh" className="size-4" /> {t('sessions.scheduledTasks.dialog.actions.retry')}
+          </Button>
         </div>
       ) : tasks.length === 0 ? (
-        <div className="rounded-lg border border-dashed border-border p-4 typography-meta text-muted-foreground">
-          {selectedScopeKey ? t('sessions.scheduledTasks.dialog.empty.noTasks') : t('sessions.scheduledTasks.dialog.empty.selectProject')}
+        <div className="oc-tile flex min-h-40 flex-col items-center justify-center gap-3 rounded-lg px-4 py-6 text-center">
+          <h2 className="inline-flex items-center justify-center gap-2 typography-ui-header font-semibold">
+            <Icon name="calendar-schedule" className="size-4 shrink-0 text-muted-foreground" />
+            {t('sessions.scheduledTasks.dialog.empty.noTasks')}
+          </h2>
+          <p className="max-w-sm typography-meta text-muted-foreground">{t('sessions.scheduledTasks.dialog.empty.description')}</p>
+          <Button size="sm" variant="outline" onClick={openNewTaskEditor}>
+            <Icon name="add" className="size-4" /> {t('sessions.scheduledTasks.dialog.actions.newTask')}
+          </Button>
         </div>
       ) : (
-        <div className="space-y-2.5">
+        <ul className="oc-tile divide-y divide-border/60 rounded-lg px-3 sm:px-4">
           {tasks.map((task) => {
             const isBusy = mutatingTaskID === task.id;
             const status = task.state?.lastStatus || 'idle';
@@ -677,39 +723,49 @@ export function ScheduledTasksView({ layout, onLeave }: {
                 : status === 'running'
                   ? t('sessions.scheduledTasks.dialog.status.running')
                   : t('sessions.scheduledTasks.dialog.status.idle');
-            const nextAt = task.state?.nextRunAt;
+            const scheduleLabel = formatSchedule(task, t);
+            const nextAt = task.enabled ? task.state?.nextRunAt : undefined;
             const lastAt = task.state?.lastRunAt;
 
             return (
-              <div
-                key={task.id}
-                className={cn(
-                  'rounded-lg border border-border p-4 transition-opacity',
-                )}
-              >
-                <div className={cn('min-w-0', !task.enabled && 'opacity-60')}>
-                  <div className="typography-ui-header truncate font-semibold text-foreground">
-                    {task.name}
-                  </div>
-                  <div className="typography-micro truncate text-muted-foreground">
-                    {formatSchedule(task, t)}
-                  </div>
-                  <div className="typography-micro flex min-w-0 items-center gap-1 text-muted-foreground/70" title={task.execution.useDefaults ? undefined : `${task.execution.providerID ?? ''}/${task.execution.modelID ?? ''}`}>
-                    <TaskModelLine task={task} />
-                  </div>
-                  {task.targetSessionId ? <TaskTargetLine sessionId={task.targetSessionId} /> : null}
-                  {task.target ? <TaskWorkspaceTargetLine target={task.target} /> : null}
-                  {task.loopFile ? (
-                    <div
-                      className="typography-micro truncate text-muted-foreground/70"
-                      title={task.loopFile}
-                    >
-                      {t('sessions.scheduledTasks.dialog.loopFile.note', { file: task.loopFile })}
+              <li key={task.id} className="py-3">
+                <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+                  <div className="min-w-0 flex-1">
+                    <h2 dir="auto" className="oc-ui-start-align typography-ui-header truncate font-semibold text-foreground" title={task.name}>
+                      {task.name}
+                    </h2>
+                    <div className="typography-meta truncate text-muted-foreground" title={scheduleLabel}>
+                      {scheduleLabel}
                     </div>
-                  ) : null}
+                    <div className="typography-meta flex min-w-0 items-center gap-1 text-muted-foreground" title={task.execution.useDefaults ? undefined : `${task.execution.providerID ?? ''}/${task.execution.modelID ?? ''}`}>
+                      <TaskModelLine task={task} />
+                    </div>
+                    {task.targetSessionId ? <TaskTargetLine sessionId={task.targetSessionId} /> : null}
+                    {task.target ? <TaskWorkspaceTargetLine target={task.target} /> : null}
+                    {task.loopFile ? (
+                      <div className="typography-meta truncate text-muted-foreground" title={task.loopFile}>
+                        {t('sessions.scheduledTasks.dialog.loopFile.note', { file: task.loopFile })}
+                      </div>
+                    ) : null}
+                  </div>
+                  <div className="inline-flex items-center gap-1">
+                    <label className={cn('inline-flex cursor-pointer items-center gap-2 typography-meta font-medium', isBusy && 'cursor-not-allowed opacity-50')}>
+                      <Checkbox
+                        checked={task.enabled}
+                        onChange={(enabled) => void handleToggleEnabled(task, enabled)}
+                        ariaLabel={task.enabled
+                          ? t('sessions.scheduledTasks.dialog.taskToggle.pauseAria', { taskName: task.name })
+                          : t('sessions.scheduledTasks.dialog.taskToggle.enableAria', { taskName: task.name })}
+                        disabled={isBusy}
+                      />
+                      {task.enabled ? t('sessions.scheduledTasks.dialog.taskToggle.enabled') : t('sessions.scheduledTasks.dialog.taskToggle.paused')}
+                    </label>
+                    {task.loopApproval ? <LoopApprovalMark reason={task.loopApproval} /> : null}
+                  </div>
                 </div>
 
-                <div className={cn('mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 typography-micro text-muted-foreground', !task.enabled && 'opacity-60')}>
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 typography-meta text-muted-foreground">
                   <span className="inline-flex items-center gap-1.5">
                     <Icon name="timer" className="h-3.5 w-3.5" />
                     <span className="font-medium text-foreground">{t('sessions.scheduledTasks.dialog.nextRun.label')}</span>
@@ -731,7 +787,7 @@ export function ScheduledTasksView({ layout, onLeave }: {
                         className="inline-flex items-center gap-1"
                         style={{ color: 'var(--status-warning)' }}
                       >
-                        <Icon name="loader-4" className="h-3.5 w-3.5 animate-spin" />
+                        <Spinner className="size-3.5" />
                         {t('sessions.scheduledTasks.dialog.lastRun.runningNow')}
                       </span>
                     ) : lastAt ? (
@@ -754,39 +810,7 @@ export function ScheduledTasksView({ layout, onLeave }: {
                   </span>
                 </div>
 
-                {task.state?.lastError ? (
-                  <div
-                    className={cn('mt-3 flex items-start gap-2 rounded-md border p-2 typography-micro', !task.enabled && 'opacity-60')}
-                    style={toneStyle('error')}
-                  >
-                    <Icon name="error-warning" className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                    <span className="min-w-0 break-words">{task.state.lastError}</span>
-                  </div>
-                ) : null}
-
-                <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
-                  <div className="inline-flex items-center gap-1">
-                    <label
-                      className={cn(
-                        'inline-flex cursor-pointer items-center gap-2 typography-micro font-medium',
-                        task.enabled ? 'text-foreground' : 'text-muted-foreground',
-                        isBusy && 'cursor-not-allowed opacity-50',
-                      )}
-                    >
-                      <Checkbox
-                        checked={task.enabled}
-                        onChange={(enabled) => void handleToggleEnabled(task, enabled)}
-                        ariaLabel={task.enabled
-                          ? t('sessions.scheduledTasks.dialog.taskToggle.pauseAria', { taskName: task.name })
-                          : t('sessions.scheduledTasks.dialog.taskToggle.enableAria', { taskName: task.name })}
-                        disabled={isBusy}
-                      />
-                      {task.enabled ? t('sessions.scheduledTasks.dialog.taskToggle.enabled') : t('sessions.scheduledTasks.dialog.taskToggle.paused')}
-                    </label>
-                    {task.loopApproval ? <LoopApprovalMark reason={task.loopApproval} /> : null}
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-1.5">
+                <div className="ms-auto flex flex-wrap items-center justify-end gap-1.5">
                     {task.state?.lastSessionId ? (
                       <Button
                         variant="ghost"
@@ -823,14 +847,24 @@ export function ScheduledTasksView({ layout, onLeave }: {
                     >
                       <Icon name="delete-bin" className="h-4 w-4" />
                     </Button>
-                  </div>
                 </div>
-              </div>
+                </div>
+
+                {task.state?.lastError ? (
+                  <div
+                    className="mt-2 flex items-start gap-2 rounded-md p-2 typography-meta"
+                    style={toneStyle('error')}
+                  >
+                    <Icon name="error-warning" className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                    <span className="min-w-0 break-words">{task.state.lastError}</span>
+                  </div>
+                ) : null}
+              </li>
             );
           })}
-        </div>
+        </ul>
       )}
-      </div>
+    </div>
   );
 
   const editorInitialTarget = React.useMemo(() => selectedScope?.kind === 'workspace'
@@ -839,9 +873,9 @@ export function ScheduledTasksView({ layout, onLeave }: {
       ? { kind: 'workspace' as const, workspaceId: selectedScope.workspaceId || '', folderId: selectedScope.folderId }
       : selectedScope?.kind === 'chats' ? { kind: 'chats' as const } : { kind: 'legacy' as const }, [selectedScope]);
 
-  const newTaskButton = (className?: string) => (
-    <Button className={className} size={layout === 'page' ? 'sm' : 'default'} onClick={openNewTaskEditor} disabled={!selectedScope}>
-      <Icon name="add" className="me-1 h-4 w-4" /> {t('sessions.scheduledTasks.dialog.actions.newTask')}
+  const newTaskButton = (
+    <Button className="shrink-0" size="sm" onClick={openNewTaskEditor} disabled={!selectedScope}>
+      <Icon name="add" className="size-4" /> {t('sessions.scheduledTasks.dialog.actions.newTask')}
     </Button>
   );
 
@@ -849,16 +883,12 @@ export function ScheduledTasksView({ layout, onLeave }: {
     <>
       {layout === 'mobile' ? (
         <div className="flex h-full min-h-0 flex-col">
-          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4">
-            <p className="typography-meta text-muted-foreground">{t('sessions.scheduledTasks.dialog.description')}</p>
-            {projectSelector}
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 pt-4 pb-[calc(1rem+var(--oc-safe-area-bottom,0px))]">
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">{projectSelector}</div>
+              {newTaskButton}
+            </div>
             {tasksList}
-          </div>
-          <div
-            className="shrink-0 border-t border-border/70 px-4 pt-2"
-            style={{ paddingBottom: 'calc(0.5rem + var(--oc-safe-area-bottom, 0px))' }}
-          >
-            {newTaskButton('w-full')}
           </div>
         </div>
       ) : (
@@ -867,28 +897,39 @@ export function ScheduledTasksView({ layout, onLeave }: {
         // scope's tasks at the right. The app Header shows the surface title,
         // so the page itself only carries the close affordance.
         <div className="absolute inset-0 z-10 flex flex-col bg-background">
-          <div className="flex min-h-0 flex-1">
-            <div className="flex w-60 flex-shrink-0 flex-col border-e border-border/50">
+          <div className="@container flex min-h-0 flex-1">
+            <nav aria-label={t('sessions.scheduledTasks.dialog.project.label')} className="hidden w-56 shrink-0 flex-col border-e border-border/50 @3xl:flex">
               <div className="flex-1 space-y-0.5 overflow-y-auto p-2">
+                <p className="px-2 py-2 typography-meta font-medium text-muted-foreground">{t('sessions.scheduledTasks.dialog.project.label')}</p>
                 {!scopes.length ? (
                   <div className="px-2 py-2 typography-meta text-muted-foreground">
                     {t('sessions.scheduledTasks.dialog.project.empty')}
                   </div>
                 ) : null}
-                {scopes.filter((scope) => scope.kind !== 'legacyProject').map((scope) => renderScopeButton(scope, scopeLabel(scope)))}
-                {projects.length ? <details className="pt-2"><summary className="cursor-pointer px-2 py-1.5 typography-meta text-muted-foreground">{t('sessions.scheduledTasks.dialog.legacyProjects')}</summary>{scopes.filter((scope) => scope.kind === 'legacyProject').map((scope) => renderScopeButton(scope, scopeLabel(scope)))}</details> : null}
+                {scopes.filter((scope) => scope.kind === 'chats' || scope.kind === 'workspace').map((scope) => (
+                  scope.kind === 'workspace' ? renderWorkspaceScope(scope) : renderScopeButton(scope, scopeLabel(scope))
+                ))}
+                {projects.length ? (
+                  <details className="mt-2 border-t border-border/50 pt-2">
+                    <summary className="cursor-pointer rounded-md px-2 py-1.5 typography-meta text-muted-foreground focus-visible:bg-interactive-hover focus-visible:outline-none">
+                      {t('sessions.scheduledTasks.dialog.legacyProjects')}
+                    </summary>
+                    {scopes.filter((scope) => scope.kind === 'legacyProject').map((scope) => renderScopeButton(scope, scopeLabel(scope)))}
+                  </details>
+                ) : null}
               </div>
-            </div>
-            <div className="flex min-w-0 flex-1 flex-col">
-              {/* Pages have no close button: you leave by picking a session,
-                  a draft, or another surface in the sidebar. */}
-              <div className="flex items-center px-6 pt-3">
-                {newTaskButton()}
-              </div>
-              <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
-                <div className="mx-auto w-full max-w-3xl">
-                  {tasksList}
+            </nav>
+            <div className="min-w-0 flex-1 overflow-y-auto px-4 py-4 @3xl:px-6">
+              <div className="mx-auto w-full max-w-4xl space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0 @3xl:hidden">{projectSelector}</div>
+                  <div className="hidden min-w-0 flex-1 items-center gap-2 typography-ui-header font-semibold @3xl:flex">
+                    {selectedScope ? scopeLabel(selectedScope, true) : null}
+                    {selectedScope?.kind === 'workspace' ? <span className="shrink-0 typography-meta font-normal text-muted-foreground">· {t('workspaces.allFolders')}</span> : null}
+                  </div>
+                  {newTaskButton}
                 </div>
+                {tasksList}
               </div>
             </div>
           </div>

@@ -209,6 +209,7 @@ ipcRenderer.on('openchamber:relay-dev-tunnel-connect', (event, payload) => {
 // no). See COMMANDS_SAFE_FOR_REMOTE in main.mjs.
 const desktopBridge = {
   invoke: (cmd, args) => ipcRenderer.invoke('openchamber:invoke', cmd, args || {}),
+  syncBrowserMediaState: (state) => ipcRenderer.invoke('openchamber:invoke', 'desktop_browser_sync_media_state', state),
   openDialog: (options) => ipcRenderer.invoke('openchamber:dialog:open', options || {}),
   grantFileAccess: (filePath) => ipcRenderer.invoke('openchamber:file:grant-existing', filePath),
   openExternal: (url) => ipcRenderer.invoke('openchamber:invoke', 'desktop_open_external_url', { url }),

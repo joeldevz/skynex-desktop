@@ -1,3 +1,4 @@
+import { browserAgentMessages } from './browser-agent.i18n';
 import type { I18nKey } from './en';
 import { settingsDict } from './uk.settings';
 import { linearIssuePickerI18n } from './linear-issue-picker.i18n';
@@ -41,6 +42,7 @@ import { sessionReferencesI18n } from './session-references.i18n';
 import { guestStatusViewI18n } from './guest-status-view.i18n';
 
 export const dict: Record<I18nKey, string> = {
+  ...browserAgentMessages('uk'),
   'chat.messageBody.tts.playbackFailed': 'Не вдалося відтворити голос. Перевірте Налаштування → Голос і встановлені в системі голоси.',
   'chat.messageBody.tts.listenSummary': 'Прослухати підсумок',
   'chat.messageBody.tts.preparing': 'Підготовка аудіо',
@@ -524,6 +526,8 @@ export const dict: Record<I18nKey, string> = {
   "sessions.scheduledTasks.dialog.actions.deleteAria": "Видалити {taskName}",
   "sessions.scheduledTasks.dialog.loading": "Завантаження завдань...",
   "sessions.scheduledTasks.dialog.empty.noTasks": "Ще немає запланованих завдань.",
+  "sessions.scheduledTasks.dialog.empty.description": "Виберіть, що запустити й коли почати.",
+  "sessions.scheduledTasks.dialog.actions.retry": "Спробувати ще раз",
   "sessions.scheduledTasks.dialog.empty.selectProject": "Виберіть проєкт, щоб керувати запланованими завданнями.",
   "sessions.scheduledTasks.dialog.error.chooseProjectFirst": "Спочатку виберіть проєкт",
   "sessions.scheduledTasks.dialog.toast.loadFailed": "Не вдалося завантажити заплановані завдання",
@@ -583,6 +587,10 @@ export const dict: Record<I18nKey, string> = {
   "sessions.scheduledTasks.editor.title.edit": "Редагувати заплановане завдання",
   "sessions.scheduledTasks.editor.title.new": "Нове заплановане завдання",
   "sessions.scheduledTasks.editor.description": "Заплануйте запит для нової або наявної сесії.",
+  "sessions.scheduledTasks.editor.section.action": "Що зробити",
+  "sessions.scheduledTasks.editor.section.schedule": "Коли запускати",
+  "sessions.scheduledTasks.editor.section.destination": "Де запускати",
+  "sessions.scheduledTasks.editor.section.advanced": "Розширені параметри",
   "sessions.scheduledTasks.editor.sessionMode": "Режим сесії",
   "sessions.scheduledTasks.editor.newSession": "Нова сесія",
   "sessions.scheduledTasks.editor.existingSession": "Наявна сесія",
@@ -1576,6 +1584,16 @@ export const dict: Record<I18nKey, string> = {
   "contextPanel.browser.history.label": "Нещодавні адреси",
   "contextPanel.browser.history.forget": "Прибрати з історії",
   "contextPanel.browser.newTab": "Нова вкладка браузера",
+  "contextPanel.browser.profile.main": "Основний",
+  "contextPanel.browser.profile.active": "Профіль браузера: {name}",
+  "contextPanel.browser.profile.title": "Профілі браузера",
+  "contextPanel.browser.profile.create": "Створити профіль",
+  "contextPanel.browser.profile.description": "Кожен профіль має власні вкладки та сеанси входу.",
+  "contextPanel.browser.profile.name": "Назва профілю",
+  "contextPanel.browser.profile.invalid": "Виберіть іншу назву для цього профілю.",
+  "contextPanel.browser.profile.delete.title": "Видалити профіль браузера",
+  "contextPanel.browser.profile.delete.description": "Видалити {name}? Його вкладки, файли cookie та дані сайтів буде втрачено.",
+  "contextPanel.browser.profile.delete.failed": "Не вдалося видалити профіль. Спробуйте ще раз.",
   "contextPanel.browser.empty": "Веб-браузер",
   "contextPanel.browser.emptyHint": "Введіть адресу вище, щоб почати перегляд",
   "contextPanel.browser.inspectUnavailable": "Цю сторінку неможливо інспектувати з панелі браузера.",

@@ -57,7 +57,8 @@ import {
   SETTINGS_SECTION_TITLE_CLASS,
 } from '@/components/sections/shared/SettingsSection';
 import { useDeviceInfo } from '@/lib/device';
-import { isDesktopLocalOriginActive, isDesktopShell, isVSCodeRuntime, isWebRuntime, recordDesktopFeature } from '@/lib/desktop';
+import { canUseElectronDesktopIPC, isDesktopLocalOriginActive, isDesktopShell, isVSCodeRuntime, isWebRuntime, recordDesktopFeature } from '@/lib/desktop';
+import { BrowserProfileSettings } from '@/components/sections/openchamber/BrowserProfileSettings';
 import { useI18n } from '@/lib/i18n';
 import { Icon } from "@/components/icon/Icon";
 import { McpIcon } from '@/components/icons/McpIcon';
@@ -129,6 +130,7 @@ const pageOrder: SettingsPageSlug[] = [
   'routing',
   'shortcuts',
   'voice',
+  'browser',
   'integrations',
   'extensions',
   'usage',
@@ -156,10 +158,10 @@ const pageOrder: SettingsPageSlug[] = [
 
 const NAV_GROUP_ORDER = ['general', 'projects', 'opencode', 'content'] as const;
 
-function buildRuntimeContext(isDesktop: boolean, isMobile: boolean, routingAvailable: boolean, enterpriseMode: boolean, jevBlockedByEnterprise: boolean): SettingsRuntimeContext {
+function buildRuntimeContext(isDesktop: boolean, isLocalElectron: boolean, isMobile: boolean, routingAvailable: boolean, enterpriseMode: boolean, jevBlockedByEnterprise: boolean): SettingsRuntimeContext {
   const isVSCode = isVSCodeRuntime();
   const isWeb = !isDesktop && isWebRuntime();
-  return { isVSCode, isWeb, isDesktop, isMobile, routingAvailable, enterpriseMode, jevBlockedByEnterprise };
+  return { isVSCode, isWeb, isDesktop, isLocalElectron, isMobile, routingAvailable, enterpriseMode, jevBlockedByEnterprise };
 }
 
 function isPageAvailable(page: SettingsPageMeta, ctx: SettingsRuntimeContext): boolean {
@@ -252,9 +254,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose, forceMobile
   const routingAvailable = useUIStore((state) => state.routingFeatureAvailable);
   const enterpriseMode = useEnterpriseMode();
   const jevBlockedByEnterprise = useJevBlockedByEnterprise();
+  const isLocalElectron = canUseElectronDesktopIPC() && isDesktopLocalOriginActive();
   const runtimeCtx = React.useMemo(
-    () => buildRuntimeContext(isDesktopApp, isMobile, routingAvailable, enterpriseMode, jevBlockedByEnterprise),
-    [isDesktopApp, isMobile, routingAvailable, enterpriseMode, jevBlockedByEnterprise],
+    () => buildRuntimeContext(isDesktopApp, isLocalElectron, isMobile, routingAvailable, enterpriseMode, jevBlockedByEnterprise),
+    [isDesktopApp, isLocalElectron, isMobile, routingAvailable, enterpriseMode, jevBlockedByEnterprise],
   );
 
   const visiblePages = React.useMemo(() => {
@@ -727,6 +730,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose, forceMobile
         return <IntegrationsPage />;
       case 'routing':
         return <RoutingPage />;
+      case 'browser':
+        return <BrowserProfileSettings />;
       case 'extensions':
         return <ExtensionsPage />;
       case 'general':

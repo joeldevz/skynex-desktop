@@ -15,9 +15,12 @@ import type { PermissionMode } from './utils/permissionAutoAccept';
 import { directoryMayHaveActiveProjectAction, useTerminalStore } from '@/stores/useTerminalStore';
 import { useFilesViewTabsStore } from './useFilesViewTabsStore';
 import { rebaseMovedPath } from '@/lib/filePathMoves';
-import { isVSCodeRuntime } from '@/lib/desktop';
+import { isElectronShell, isVSCodeRuntime } from '@/lib/desktop';
+import { getRuntimeKey } from '@/lib/runtime-switch';
 import { noteBrowserTabOpenedWithAddress, requestBrowserTabLoad } from '@/lib/browser/devServerWait';
 import { clampLiveBrowserTabs, LIVE_BROWSER_TABS_DEFAULT } from '@/lib/browser/liveTabs';
+import { isNamedBrowserProfileId, MAIN_BROWSER_PROFILE_ID } from '@/components/browser/browserProfile';
+import { spaceIdOfDirectory } from '@/lib/spaces/space-route';
 import { isContextPanelMode, type ContextPanelMode } from '@/lib/surfaces/modes';
 import { orderMobileWorkspaceTabs, shownMobileWorkspaceTabs, type MobileWorkspaceTab } from '@/lib/mobileWorkspaceTabs';
 import {
@@ -73,6 +76,9 @@ export type FileEditorKeymap = 'default' | 'vim';
 export type LargeTextPasteBehavior = 'ask' | 'attach' | 'inline' | 'inline-double-paste';
 export type SessionGoalChecker = 'classifier' | 'small-model';
 
+type BrowserProfile = { id: string; name: string };
+type BrowserProfileTabs = { profile: BrowserProfile; tabs: ContextPanelTab[]; activeTabId: string | null };
+
 const DEFAULT_LARGE_TEXT_PASTE_BEHAVIOR: LargeTextPasteBehavior = 'ask';
 
 const normalizeLargeTextPasteBehavior = (value: unknown): LargeTextPasteBehavior => {
@@ -105,6 +111,8 @@ type ContextPanelTab = {
       user opened. Agent actions that name no tab use their own session's tab
       and leave another session's alone. */
   ownerSessionId: string | null;
+  profileId?: string;
+  localProfileBound?: true;
   touchedAt: number;
 };
 
@@ -120,6 +128,8 @@ type ContextPanelTabDescriptor = {
   diffScope?: PendingDiffScope | null;
   preview?: boolean;
   ownerSessionId?: string | null;
+  profileId?: string;
+  localProfileBound?: true;
 };
 
 type ContextPanelDirectoryState = {
@@ -338,6 +348,15 @@ const normalizeBrowserTabOwner = (mode: ContextPanelMode, value: string | null |
   mode === 'browser' && value?.trim() ? value.trim() : null
 );
 
+const isBrowserTabProfileId = (id: string): boolean => id === MAIN_BROWSER_PROFILE_ID || isNamedBrowserProfileId(id);
+
+/** A persisted browser tab's profile: Main or a named profile id. */
+const browserTabProfileIdSchema = z.string().refine(isBrowserTabProfileId);
+
+const browserProfileTabID = (profileId: string, dedupeKey: string): string => (
+  buildContextPanelTabID('browser', profileId === MAIN_BROWSER_PROFILE_ID ? dedupeKey : `${profileId}:${dedupeKey}`)
+);
+
 const createContextPanelTab = (descriptor: ContextPanelTabDescriptor): ContextPanelTab => {
   const normalizedTargetPath = normalizeContextTargetPath(descriptor.targetPath);
   const normalizedTargetDirectory = contextPanelModeKeepsTargetDirectory(descriptor.mode)
@@ -348,12 +367,20 @@ const createContextPanelTab = (descriptor: ContextPanelTabDescriptor): ContextPa
     normalizedTargetPath,
     descriptor.dedupeKey,
   );
+  const profileId = descriptor.mode === 'browser'
+    ? descriptor.profileId && (descriptor.profileId === MAIN_BROWSER_PROFILE_ID || isNamedBrowserProfileId(descriptor.profileId))
+      ? descriptor.profileId
+      : MAIN_BROWSER_PROFILE_ID
+    : undefined;
+  const scopedDedupeKey = descriptor.mode === 'browser' && profileId !== MAIN_BROWSER_PROFILE_ID
+    ? `${profileId}:${dedupeKey}`
+    : dedupeKey;
   return {
-    id: buildContextPanelTabID(descriptor.mode, dedupeKey),
+    id: descriptor.mode === 'browser' ? browserProfileTabID(profileId!, dedupeKey) : buildContextPanelTabID(descriptor.mode, dedupeKey),
     mode: descriptor.mode,
     targetPath: normalizedTargetPath,
     targetDirectory: normalizedTargetDirectory,
-    dedupeKey,
+    dedupeKey: scopedDedupeKey,
     label: normalizeContextTabLabel(descriptor.label),
     sessionTitleFallback: normalizeContextTabLabel(descriptor.sessionTitleFallback),
     readOnly: descriptor.readOnly === true,
@@ -362,6 +389,8 @@ const createContextPanelTab = (descriptor: ContextPanelTabDescriptor): ContextPa
     diffScope: normalizePendingDiffScope(descriptor.diffScope) ?? (descriptor.stagedDiff === true ? 'staged' : null),
     preview: descriptor.mode === 'file' && descriptor.preview === true,
     ownerSessionId: normalizeBrowserTabOwner(descriptor.mode, descriptor.ownerSessionId),
+    profileId,
+    localProfileBound: descriptor.localProfileBound,
     touchedAt: Date.now(),
   };
 };
@@ -424,6 +453,8 @@ const sanitizeContextPanelTabs = (tabs: unknown): ContextPanelTab[] => {
       diffScope?: unknown;
       preview?: unknown;
       ownerSessionId?: unknown;
+      profileId?: unknown;
+      localProfileBound?: unknown;
       touchedAt?: unknown;
     };
 
@@ -437,6 +468,11 @@ const sanitizeContextPanelTabs = (tabs: unknown): ContextPanelTab[] => {
     // State is shared with the desktop and web surfaces, which do have a
     // browser; inside VS Code such a tab would have no surface to belong to.
     if (dropBrowserTabs && candidate.mode === 'browser') {
+      continue;
+    }
+    if (candidate.mode === 'browser'
+      && (candidate.localProfileBound === true || candidate.profileId !== undefined)
+      && !browserTabProfileIdSchema.safeParse(candidate.profileId).success) {
       continue;
     }
 
@@ -471,6 +507,9 @@ const sanitizeContextPanelTabs = (tabs: unknown): ContextPanelTab[] => {
         candidate.mode,
         typeof candidate.ownerSessionId === 'string' ? candidate.ownerSessionId : null,
       ),
+      profileId: candidate.mode === 'browser' ? browserTabProfileIdSchema.catch(MAIN_BROWSER_PROFILE_ID).parse(candidate.profileId) : undefined,
+      localProfileBound: candidate.mode === 'browser' && candidate.localProfileBound === true
+        && browserTabProfileIdSchema.safeParse(candidate.profileId).success ? true : undefined,
       touchedAt: typeof candidate.touchedAt === 'number' && Number.isFinite(candidate.touchedAt)
         ? candidate.touchedAt
         : Date.now(),
@@ -525,10 +564,11 @@ const touchContextPanelState = (
 const noteBrowserTabAddressRequested = (
   byDirectory: Record<string, ContextPanelDirectoryState>,
   directory: string,
+  profileId: string,
   dedupeKey: string,
   url: string,
 ): void => {
-  const tabID = buildContextPanelTabID('browser', dedupeKey);
+  const tabID = browserProfileTabID(profileId, dedupeKey);
   if (byDirectory[directory]?.tabs.some((tab) => tab.id === tabID)) {
     requestBrowserTabLoad(directory, tabID, url);
     return;
@@ -570,6 +610,7 @@ const upsertContextPanelTab = (
           stagedDiff: nextTab.stagedDiff,
           diffScope: nextTab.diffScope,
           readOnly: nextTab.readOnly,
+          localProfileBound: nextTab.localProfileBound ?? tab.localProfileBound,
           // Reopening a preview as a preview keeps it one; any other open pins it.
           preview: tab.preview && nextTab.preview,
           touchedAt: Date.now(),
@@ -869,6 +910,9 @@ interface UIStore {
   sidebarWidth: number;
   workspaceSidebarSplitRatio: number;
   contextPanelByDirectory: Record<string, ContextPanelDirectoryState>;
+  browserProfiles: BrowserProfile[];
+  activeBrowserProfileId: string;
+  browserActiveTabByDirectory: Record<string, Record<string, string>>;
   contextRailOrder: string[];
   /** Surface ids the user hid from the context rail; stored as the hidden set
       so surfaces added later appear for everyone. */
@@ -1210,10 +1254,14 @@ interface UIStore {
   openContextFileAtLine: (directory: string, filePath: string, line: number, column?: number, options?: { preview?: boolean }) => void;
   openContextOverview: (directory: string) => void;
   openContextPreview: (directory: string, url: string) => void;
-  openContextBrowser: (directory: string, url?: string, options?: { reveal?: boolean }) => void;
-  openNewContextBrowserTab: (directory: string) => void;
+  openContextBrowser: (directory: string, url?: string, options?: { reveal?: boolean; profileId?: string }) => void;
+  openNewContextBrowserTab: (directory: string, profileId?: string) => void;
   /** A new background browser tab for an agent at `url`; returns its tab id, or null where there is no browser. */
-  openAgentBrowserTab: (directory: string, url: string, ownerSessionId: string | null) => string | null;
+  openAgentBrowserTab: (directory: string, url: string, ownerSessionId: string | null, profileId?: string) => string | null;
+  createBrowserProfile: (name: string) => BrowserProfile | null;
+  removeBrowserProfile: (profileId: string) => Promise<void>;
+  setActiveBrowserProfile: (profileId: string) => void;
+  setActiveBrowserProfileTab: (directory: string, tabId: string, profileId?: string) => void;
   setContextPanelTabTargetPath: (directory: string, tabID: string, targetPath: string) => void;
   /**
    * Points file tabs and the editor's open files at or under `fromPath` at `toPath` after a move or
@@ -1458,6 +1506,73 @@ interface UIStore {
   setFileEditorVimMappings: (value: string) => void;
 }
 
+/** A persisted profile entry; a malformed entry reads as null and is skipped. */
+const persistedBrowserProfileSchema = z.object({ id: z.string(), name: z.string() }).nullable().catch(null);
+
+/** The persisted profile catalog: Main first, then each valid named profile with a unique id and name. */
+const browserProfilesSchema = z.array(persistedBrowserProfileSchema).catch([]).transform((entries): BrowserProfile[] => {
+  const profiles: BrowserProfile[] = [{ id: MAIN_BROWSER_PROFILE_ID, name: 'Main' }];
+  const seenIds = new Set([MAIN_BROWSER_PROFILE_ID]);
+  const seenNames = new Set(['main']);
+  for (const entry of entries) {
+    if (!entry || !isNamedBrowserProfileId(entry.id) || seenIds.has(entry.id)) continue;
+    const name = entry.name.trim().slice(0, 80);
+    const normalizedName = name.toLocaleLowerCase();
+    if (!name || seenNames.has(normalizedName)) continue;
+    seenIds.add(entry.id);
+    seenNames.add(normalizedName);
+    profiles.push({ id: entry.id, name });
+  }
+  return profiles;
+});
+
+/** One directory's persisted profile-to-tab selections; malformed maps and tab ids read as null. */
+const persistedProfileTabsSchema = z.record(z.string(), z.string().nullable().catch(null)).nullable().catch(null);
+
+/** The persisted active browser tab per directory and profile, keeping only valid, non-empty selections. */
+const browserActiveTabsSchema = z.record(z.string(), persistedProfileTabsSchema).catch({}).transform((byDirectory): Record<string, Record<string, string>> => (
+  Object.fromEntries(Object.entries(byDirectory).flatMap<[string, Record<string, string>]>(([directory, profileTabs]) => {
+    const tabs = Object.fromEntries(Object.entries(profileTabs ?? {}).filter(
+      (entry): entry is [string, string] => isBrowserTabProfileId(entry[0]) && entry[1] !== null,
+    ));
+    return Object.keys(tabs).length > 0 ? [[directory, tabs]] : [];
+  }))
+));
+
+const migrateMainBrowserActiveTabs = (
+  byDirectory: Record<string, ContextPanelDirectoryState>,
+): Record<string, Record<string, string>> => (
+  Object.fromEntries(Object.entries(byDirectory).flatMap<[string, Record<string, string>]>(([directory, panel]) => {
+    const selectedIds = [panel.activeTabId, ...Object.values(panel.zones).map((view) => view.activeTabId)];
+    const activeTabId = selectedIds.find((id) => id && panel.tabs.some((tab) => tab.id === id && tab.mode === 'browser'));
+    return activeTabId ? [[directory, { [MAIN_BROWSER_PROFILE_ID]: activeTabId }]] : [];
+  }))
+);
+
+export const selectBrowserProfileTabs = (
+  state: Pick<UIStore, 'browserProfiles' | 'activeBrowserProfileId' | 'browserActiveTabByDirectory' | 'contextPanelByDirectory'>,
+  directory: string,
+  requestedProfileId?: string,
+): BrowserProfileTabs => {
+  const profileId = spaceIdOfDirectory(directory)
+    || (!isElectronShell() && requestedProfileId === undefined)
+    ? MAIN_BROWSER_PROFILE_ID
+    : requestedProfileId ?? state.activeBrowserProfileId;
+  const profile = state.browserProfiles.find((entry) => entry.id === profileId)
+    ?? state.browserProfiles.find((entry) => entry.id === MAIN_BROWSER_PROFILE_ID)
+    ?? { id: MAIN_BROWSER_PROFILE_ID, name: 'Main' };
+  const tabs = (state.contextPanelByDirectory[directory]?.tabs ?? []).filter((tab) => (
+    tab.mode === 'browser' && (tab.profileId ?? MAIN_BROWSER_PROFILE_ID) === profile.id
+  ));
+  const savedTabId = state.browserActiveTabByDirectory[directory]?.[profile.id];
+  const legacyMainTabId = profile.id === MAIN_BROWSER_PROFILE_ID
+    ? state.contextPanelByDirectory[directory]?.activeTabId
+    : undefined;
+  const activeTabId = [savedTabId, legacyMainTabId].find((id) => id && tabs.some((tab) => tab.id === id))
+    ?? (tabs.length > 0 ? tabs.reduce((best, tab) => tab.touchedAt >= best.touchedAt ? tab : best).id : null);
+  return { profile, tabs, activeTabId };
+};
+
 
 // Opens a file tab, or reuses it. The preview this open replaces leaves the
 // editor's open files too, like any closed tab.
@@ -1486,6 +1601,9 @@ export const useUIStore = create<UIStore>()(
         sidebarWidth: LEFT_SIDEBAR_DEFAULT_WIDTH,
         workspaceSidebarSplitRatio: 0.5,
         contextPanelByDirectory: {},
+        browserProfiles: [{ id: MAIN_BROWSER_PROFILE_ID, name: 'Main' }],
+        activeBrowserProfileId: MAIN_BROWSER_PROFILE_ID,
+        browserActiveTabByDirectory: {},
         contextRailOrder: [],
         contextRailHiddenSurfaces: [],
         mobileWorkspaceTabOrder: [],
@@ -1824,7 +1942,24 @@ export const useUIStore = create<UIStore>()(
           }
 
           // Working in the panel's own directory is the default, stored as no target.
-          const nextTab = tab.mode !== 'chat' && contextPanelModeKeepsTargetDirectory(tab.mode)
+          const isSpaceBrowser = tab.mode === 'browser' && spaceIdOfDirectory(normalizedDirectory) !== null;
+          const requestedProfileId = tab.mode === 'browser'
+            ? isSpaceBrowser
+              ? MAIN_BROWSER_PROFILE_ID
+              : tab.profileId ?? (isElectronShell() ? get().activeBrowserProfileId : MAIN_BROWSER_PROFILE_ID)
+            : undefined;
+          if (tab.mode === 'browser' && (!requestedProfileId
+            || !get().browserProfiles.some((profile) => profile.id === requestedProfileId)
+            || (requestedProfileId !== MAIN_BROWSER_PROFILE_ID && !isElectronShell()))) return;
+
+          const nextTab: ContextPanelTabDescriptor = tab.mode === 'browser'
+            ? {
+                ...tab,
+                profileId: requestedProfileId,
+                localProfileBound: tab.localProfileBound === true && tab.profileId === requestedProfileId
+                  && !isSpaceBrowser && isElectronShell() && getRuntimeKey() === 'local' ? true : undefined,
+              }
+            : tab.mode !== 'chat' && contextPanelModeKeepsTargetDirectory(tab.mode)
             ? {
                 ...tab,
                 targetDirectory: normalizeContextTargetDirectory(tab.targetDirectory) === normalizedDirectory
@@ -1839,13 +1974,26 @@ export const useUIStore = create<UIStore>()(
           set((state) => {
             const prev = state.contextPanelByDirectory[normalizedDirectory];
             const current = touchContextPanelState(prev, state.contextSurfaceZones);
+            const updatedPanel = upsertContextPanelTab(current, nextTab, state.contextSurfaceZones, options);
             const byDirectory = {
               ...state.contextPanelByDirectory,
-              [normalizedDirectory]: upsertContextPanelTab(current, nextTab, state.contextSurfaceZones, options),
+              [normalizedDirectory]: updatedPanel,
             };
+            const activeBrowserTab = nextTab.mode === 'browser' && options?.reveal !== false
+              ? updatedPanel.tabs.find((entry) => entry.id === createContextPanelTab(nextTab).id)
+              : undefined;
 
             return {
               contextPanelByDirectory: clampContextPanelRoots(byDirectory, 20),
+              ...(activeBrowserTab?.profileId ? {
+                browserActiveTabByDirectory: {
+                  ...state.browserActiveTabByDirectory,
+                  [normalizedDirectory]: {
+                    ...state.browserActiveTabByDirectory[normalizedDirectory],
+                    [activeBrowserTab.profileId]: activeBrowserTab.id,
+                  },
+                },
+              } : {}),
               contextEditorVisible: showsFile || state.contextEditorVisible,
             };
           });
@@ -1952,7 +2100,10 @@ export const useUIStore = create<UIStore>()(
             return;
           }
 
-          noteBrowserTabAddressRequested(get().contextPanelByDirectory, normalizedDirectory, normalizedUrl, normalizedUrl);
+          const profileId = isElectronShell() && !spaceIdOfDirectory(normalizedDirectory)
+            ? get().activeBrowserProfileId
+            : MAIN_BROWSER_PROFILE_ID;
+          noteBrowserTabAddressRequested(get().contextPanelByDirectory, normalizedDirectory, profileId, normalizedUrl, normalizedUrl);
           // No stored label: a browser tab is named after wherever it has
           // navigated to, which the panel derives from targetPath.
           get().openContextPanelTab(normalizedDirectory, {
@@ -1960,29 +2111,38 @@ export const useUIStore = create<UIStore>()(
             targetPath: normalizedUrl,
             dedupeKey: normalizedUrl,
             label: null,
+            profileId,
           });
         },
         // An agent's page gets its own tab in the background: never the tab
         // the user is on, never an existing tab that happens to show the same
         // address, and the panel stays as the user left it.
-        openAgentBrowserTab: (directory, url, ownerSessionId) => {
+        openAgentBrowserTab: (directory, url, ownerSessionId, requestedProfileId) => {
           const normalizedDirectory = normalizeDirectoryPath((directory || '').trim());
           if (!normalizedDirectory || isVSCodeRuntime()) return null;
+          const canUseNamedProfile = isElectronShell() && getRuntimeKey() === 'local';
+          const profileId = spaceIdOfDirectory(normalizedDirectory)
+            ? MAIN_BROWSER_PROFILE_ID
+            : requestedProfileId ?? (canUseNamedProfile ? get().activeBrowserProfileId : MAIN_BROWSER_PROFILE_ID);
+          if (!get().browserProfiles.some((profile) => profile.id === profileId)
+            || (profileId !== MAIN_BROWSER_PROFILE_ID && !canUseNamedProfile)) return null;
           browserTabSequence += 1;
           const dedupeKey = `browser:agent:${Date.now()}-${browserTabSequence}`;
-          if (url.trim()) noteBrowserTabAddressRequested(get().contextPanelByDirectory, normalizedDirectory, dedupeKey, url.trim());
+          if (url.trim()) noteBrowserTabAddressRequested(get().contextPanelByDirectory, normalizedDirectory, profileId, dedupeKey, url.trim());
           get().openContextPanelTab(normalizedDirectory, {
             mode: 'browser',
             targetPath: url.trim(),
             dedupeKey,
             label: null,
             ownerSessionId,
+            profileId,
+            localProfileBound: requestedProfileId !== undefined ? true : undefined,
           }, { reveal: false });
-          return buildContextPanelTabID('browser', dedupeKey);
+          return browserProfileTabID(profileId, dedupeKey);
         },
         // Always a new tab, never the existing one: the whole point of asking
         // for one is to keep what is already open.
-        openNewContextBrowserTab: (directory) => {
+        openNewContextBrowserTab: (directory, profileId) => {
           const normalizedDirectory = normalizeDirectoryPath((directory || '').trim());
           if (!normalizedDirectory || isVSCodeRuntime()) return;
           browserTabSequence += 1;
@@ -1991,19 +2151,92 @@ export const useUIStore = create<UIStore>()(
             targetPath: '',
             dedupeKey: `browser:new:${Date.now()}-${browserTabSequence}`,
             label: null,
+            profileId,
+            localProfileBound: profileId !== undefined ? true : undefined,
           });
         },
         openContextBrowser: (directory, url = '', options) => {
           const normalizedDirectory = normalizeDirectoryPath((directory || '').trim());
           if (!normalizedDirectory || isVSCodeRuntime()) return;
           const targetUrl = typeof url === 'string' && url.trim().length > 0 ? url.trim() : '';
-          if (targetUrl) noteBrowserTabAddressRequested(get().contextPanelByDirectory, normalizedDirectory, targetUrl, targetUrl);
+          const profileId = isElectronShell() && !spaceIdOfDirectory(normalizedDirectory)
+            ? options?.profileId ?? get().activeBrowserProfileId
+            : MAIN_BROWSER_PROFILE_ID;
+          if (!get().browserProfiles.some((profile) => profile.id === profileId)) return;
+          if (targetUrl) noteBrowserTabAddressRequested(get().contextPanelByDirectory, normalizedDirectory, profileId, targetUrl, targetUrl);
           get().openContextPanelTab(normalizedDirectory, {
             mode: 'browser',
             targetPath: targetUrl,
             dedupeKey: targetUrl || 'browser',
             label: null,
+            profileId,
+            localProfileBound: options?.profileId !== undefined ? true : undefined,
           }, options);
+        },
+
+        createBrowserProfile: (rawName) => {
+          const name = rawName.trim().slice(0, 80);
+          if (!isElectronShell() || !name) return null;
+          const normalizedName = name.toLocaleLowerCase();
+          if (get().browserProfiles.some((profile) => profile.name.toLocaleLowerCase() === normalizedName)) return null;
+          const id = globalThis.crypto?.randomUUID?.().toLowerCase();
+          if (!id || !isNamedBrowserProfileId(id) || get().browserProfiles.some((profile) => profile.id === id)) return null;
+          const profile = { id, name };
+          set((state) => ({ browserProfiles: [...state.browserProfiles, profile] }));
+          return profile;
+        },
+
+        removeBrowserProfile: async (profileId) => {
+          if (!isElectronShell() || !isNamedBrowserProfileId(profileId) || !get().browserProfiles.some((profile) => profile.id === profileId)) {
+            throw new Error('Invalid browser profile');
+          }
+          set((state) => {
+            const browserActiveTabByDirectory = Object.fromEntries(Object.entries(state.browserActiveTabByDirectory).map(([directory, selections]) => {
+              const next = { ...selections };
+              delete next[profileId];
+              return [directory, next];
+            }));
+            const contextPanelByDirectory = Object.fromEntries(Object.entries(state.contextPanelByDirectory).map(([directory, panel]) => {
+              const tabs = panel.tabs.filter((tab) => tab.mode !== 'browser' || tab.profileId !== profileId);
+              if (tabs.length === panel.tabs.length) return [directory, panel];
+              if (!panel.zones) {
+                const activeTabId = tabs.some((tab) => tab.id === panel.activeTabId) ? panel.activeTabId : null;
+                return [directory, { ...panel, tabs, activeTabId }];
+              }
+              const ids = panel.tabs.filter((tab) => tab.mode === 'browser' && tab.profileId === profileId).map((tab) => tab.id);
+              return [directory, closeContextPanelTabs(panel, ids, state.contextSurfaceZones)];
+            }));
+            return {
+              browserProfiles: state.browserProfiles.filter((profile) => profile.id !== profileId),
+              activeBrowserProfileId: state.activeBrowserProfileId === profileId ? MAIN_BROWSER_PROFILE_ID : state.activeBrowserProfileId,
+              browserActiveTabByDirectory,
+              contextPanelByDirectory,
+            };
+          });
+        },
+
+        setActiveBrowserProfile: (profileId) => {
+          if (profileId !== MAIN_BROWSER_PROFILE_ID && !isElectronShell()) return;
+          if (get().browserProfiles.some((profile) => profile.id === profileId)) set({ activeBrowserProfileId: profileId });
+        },
+
+        setActiveBrowserProfileTab: (directory, tabId, requestedProfileId) => {
+          const normalizedDirectory = normalizeDirectoryPath((directory || '').trim());
+          const profileId = requestedProfileId ?? get().activeBrowserProfileId;
+          if (!normalizedDirectory || !get().browserProfiles.some((profile) => profile.id === profileId)) return;
+          const tab = get().contextPanelByDirectory[normalizedDirectory]?.tabs.find((entry) => (
+            entry.id === tabId && entry.mode === 'browser' && (entry.profileId ?? MAIN_BROWSER_PROFILE_ID) === profileId
+          ));
+          if (!tab) return;
+          set((state) => ({
+            browserActiveTabByDirectory: {
+              ...state.browserActiveTabByDirectory,
+              [normalizedDirectory]: {
+                ...state.browserActiveTabByDirectory[normalizedDirectory],
+                [profileId]: tabId,
+              },
+            },
+          }));
         },
 
         setContextPanelTabTargetPath: (directory, tabID, targetPath) => {
@@ -2063,7 +2296,18 @@ export const useUIStore = create<UIStore>()(
             const view = getZoneView(current, zone);
 
             if (view.activeTabId === normalizedTabID && view.isOpen) {
-              return showsFile ? { contextEditorVisible: true } : state;
+              const profileId = targetTab.mode === 'browser' ? targetTab.profileId ?? MAIN_BROWSER_PROFILE_ID : null;
+              if (!profileId) return showsFile ? { contextEditorVisible: true } : state;
+              return {
+                ...(showsFile ? { contextEditorVisible: true } : {}),
+                browserActiveTabByDirectory: {
+                  ...state.browserActiveTabByDirectory,
+                  [normalizedDirectory]: {
+                    ...state.browserActiveTabByDirectory[normalizedDirectory],
+                    [profileId]: normalizedTabID,
+                  },
+                },
+              };
             }
 
             const byDirectory = {
@@ -2079,6 +2323,15 @@ export const useUIStore = create<UIStore>()(
 
             return {
               contextPanelByDirectory: clampContextPanelRoots(byDirectory, 20),
+              ...(targetTab.mode === 'browser' ? {
+                browserActiveTabByDirectory: {
+                  ...state.browserActiveTabByDirectory,
+                  [normalizedDirectory]: {
+                    ...state.browserActiveTabByDirectory[normalizedDirectory],
+                    [targetTab.profileId ?? MAIN_BROWSER_PROFILE_ID]: normalizedTabID,
+                  },
+                },
+              } : {}),
               contextEditorVisible: showsFile || state.contextEditorVisible,
             };
           });
@@ -3449,7 +3702,19 @@ export const useUIStore = create<UIStore>()(
       {
         name: 'ui-store',
         storage: createDeferredSafeJSONStorage(),
-        version: 28,
+        version: 29,
+        merge: (persistedState, currentState) => {
+          const persisted = z.looseObject({ contextPanelByDirectory: z.unknown().optional() }).safeParse(persistedState);
+          if (!persisted.success) return currentState;
+          const { contextPanelByDirectory, ...rest } = persisted.data;
+          return {
+            ...currentState,
+            ...rest,
+            contextPanelByDirectory: contextPanelByDirectory === undefined
+              ? currentState.contextPanelByDirectory
+              : sanitizeContextPanelByDirectory(contextPanelByDirectory),
+          };
+        },
         migrate: (persistedState, version) => {
           if (!persistedState || typeof persistedState !== 'object') {
             return persistedState;
@@ -3644,7 +3909,20 @@ export const useUIStore = create<UIStore>()(
           // panels for one set shared by every folder; the folder the user
           // worked in last gives it, so the panel keeps the width they see.
           const legacySizes: LegacyZoneSizes[] = [];
-          state.contextPanelByDirectory = sanitizeContextPanelByDirectory(state.contextPanelByDirectory, legacySizes);
+          const contextPanelByDirectory = sanitizeContextPanelByDirectory(state.contextPanelByDirectory, legacySizes);
+          state.contextPanelByDirectory = contextPanelByDirectory;
+          const browserProfiles = browserProfilesSchema.parse(state.browserProfiles);
+          state.browserProfiles = browserProfiles;
+          state.activeBrowserProfileId = browserProfiles
+            .find((profile) => profile.id === state.activeBrowserProfileId)?.id ?? MAIN_BROWSER_PROFILE_ID;
+          const browserActiveTabs = browserActiveTabsSchema.parse(state.browserActiveTabByDirectory);
+          state.browserActiveTabByDirectory = browserActiveTabs;
+          if (version < 29) {
+            state.browserActiveTabByDirectory = {
+              ...migrateMainBrowserActiveTabs(contextPanelByDirectory),
+              ...browserActiveTabs,
+            };
+          }
           if (version < 26) {
             const latest = legacySizes
               .filter((entry) => Object.keys(entry.sizes).length > 0)
@@ -3726,6 +4004,9 @@ export const useUIStore = create<UIStore>()(
           sidebarWidth: state.sidebarWidth,
           workspaceSidebarSplitRatio: state.workspaceSidebarSplitRatio,
           contextPanelByDirectory: withoutForeignComparisons(state.contextPanelByDirectory),
+          browserProfiles: state.browserProfiles,
+          activeBrowserProfileId: state.activeBrowserProfileId,
+          browserActiveTabByDirectory: state.browserActiveTabByDirectory,
           contextRailOrder: state.contextRailOrder,
           contextRailHiddenSurfaces: state.contextRailHiddenSurfaces,
           mobileWorkspaceTabOrder: state.mobileWorkspaceTabOrder,

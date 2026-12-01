@@ -3,6 +3,8 @@ import React from 'react';
 import { TerminalView } from '@/components/views/TerminalView';
 import { lazyWithChunkRecovery } from '@/lib/chunkLoadRecovery';
 import { BrowserPane } from '@/components/browser/BrowserPane';
+import { BrowserAgentTurnWatcher } from '@/components/browser/BrowserAgentControl';
+import { browserPartitionOf, browserProfileIdForTools, browserProfileIdFromTools, browserSiteDirectoryOf, browserTabFollowsDraftSpace, type BrowserSiteTab } from '@/components/browser/browserProfile';
 import { ChatView } from '@/components/views/ChatView';
 import { Icon } from '@/components/icon/Icon';
 import { useEffectiveDirectory } from '@/hooks/useEffectiveDirectory';
@@ -12,7 +14,9 @@ import { spaceIdOfDirectory } from '@/lib/spaces/space-route';
 import { SpacePreparing } from '@/components/session/spaces/SpacePreparing';
 import { isRightToLeft, useI18n } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
-import { registerBrowserCloser, registerBrowserOpener, registerSleepingBrowserTab, setShownBrowserTab } from '@/lib/browser/controlClient';
+import { registerBrowserCloser, registerBrowserOpener, registerBrowserProfileController, registerSleepingBrowserTab, setShownBrowserTab } from '@/lib/browser/controlClient';
+import { isElectronShell } from '@/lib/desktop';
+import { getRuntimeKey } from '@/lib/runtime-switch';
 import { pickLiveBrowserTabs, touchRecentBrowserTab } from '@/lib/browser/liveTabs';
 import { subscribeOpenchamberEvents } from '@/lib/openchamberEvents';
 import { useGuestsStore } from '@/lib/guests/store';
@@ -88,11 +92,11 @@ const DockedGuestPage: React.FC<{ mode: PluginContextPanelMode; docking: GuestSu
 };
 
 /** A browser tab with the project it belongs to, which may not be the one on screen. */
-type PanelBrowserTab = {
-  directory: string;
+type PanelBrowserTab = BrowserSiteTab & {
   id: string;
   targetPath: string | null;
   ownerSessionId: string | null;
+  profileId?: string;
 };
 
 /** One browser tab across projects: the same id in another project is another tab. */
@@ -371,13 +375,32 @@ export const ContextSurfacePanes: React.FC = () => {
   // a screenshot of it. The tab appears in the strip of the calling session's
   // project, which is not always the project on screen, and belongs to that
   // session.
-  React.useEffect(() => registerBrowserOpener((url, context) => {
+  React.useEffect(() => registerBrowserOpener((url, context, profileId) => {
     const directory = context.directory ? normalizeContextPanelDirectoryKey(context.directory) : directoryKey;
     if (!directory) return null;
-    const tabId = openAgentBrowserTab(directory, url, context.sessionId);
+    if (profileId !== undefined && (!isElectronShell() || getRuntimeKey() !== 'local' || spaceIdOfDirectory(directory))) return null;
+    const tabId = profileId === undefined
+      ? openAgentBrowserTab(directory, url, context.sessionId)
+      : openAgentBrowserTab(directory, url, context.sessionId, browserProfileIdFromTools(profileId));
     if (tabId) wakeBrowserTab(directory, tabId);
     return tabId;
   }), [directoryKey, openAgentBrowserTab, wakeBrowserTab]);
+
+  React.useEffect(() => {
+    if (!isElectronShell() || getRuntimeKey() !== 'local') return;
+    const profileStore = () => {
+      if (getRuntimeKey() !== 'local') throw new Error('Browser profiles require the local desktop runtime.');
+      return useUIStore.getState();
+    };
+    return registerBrowserProfileController({
+      list: async () => profileStore().browserProfiles.map(({ id, name }) => ({ id: browserProfileIdForTools(id), name })),
+      create: async (name) => {
+        const profile = profileStore().createBrowserProfile(name);
+        if (!profile) throw new Error('Choose a different browser profile name.');
+        return profile;
+      },
+    });
+  }, []);
   // Lets an agent close a tab it opened. controlClient has already checked the
   // tab belongs to the calling session; this only performs the panel close, so
   // the strip, the zone, and the webview process all settle the way a click on
@@ -523,7 +546,7 @@ export const ContextSurfacePanes: React.FC = () => {
         const isLoaded = (isShownDirectory && tab.id === visibleBrowserTabId)
           || (isUserTab ? liveUserTabs.has(key) : recent.has(key));
         if (!isLoaded && !isShownDirectory && isUserTab) continue;
-        const entry = { directory, id: tab.id, targetPath: tab.targetPath, ownerSessionId: tab.ownerSessionId };
+        const entry = { directory, id: tab.id, targetPath: tab.targetPath, ownerSessionId: tab.ownerSessionId, profileId: tab.profileId, localProfileBound: tab.localProfileBound };
         (isLoaded ? loaded : sleeping).push(entry);
       }
     }
@@ -580,6 +603,7 @@ export const ContextSurfacePanes: React.FC = () => {
 
   return (
     <>
+      <BrowserAgentTurnWatcher />
       {hasFileTabs ? (
         <ZonePane
           zone={fileZone.zone}
@@ -626,8 +650,9 @@ export const ContextSurfacePanes: React.FC = () => {
       ) : null}
       {loadedBrowserTabs.map((tab) => {
         const shown = tab.directory === directoryKey && browserZone.activeTab?.id === tab.id;
-        // A tab of the draft on screen browses the space it waits for once the space runs.
-        const siteDirectory = tab.directory === directoryKey ? draftSpaceDirectory ?? tab.directory : tab.directory;
+        const siteDirectory = browserSiteDirectoryOf(tab, directoryKey, draftSpaceDirectory);
+        const partition = browserPartitionOf(siteDirectory, tab.profileId);
+        const waitsForSpace = spacePreparing && browserTabFollowsDraftSpace(tab, directoryKey);
         return (
           <ZonePane
             // Keyed by the directory as well: a tab of the next directory with the
@@ -647,15 +672,15 @@ export const ContextSurfacePanes: React.FC = () => {
           >
             <div className="h-full" aria-hidden={!shown || undefined}>
               <PauseClock paused={!shown}>
-              {tab.directory === directoryKey && spacePreparing ? <SpacePreparing /> : (
+              {waitsForSpace ? <SpacePreparing /> : (
                 <BrowserPane
-                  // Remounted when the space starts: its page runs in the space's own session.
-                  key={siteDirectory}
+                  key={`${siteDirectory}\u0000${partition}`}
                   initialUrl={tab.targetPath ?? ''}
                   directory={tab.directory}
                   siteDirectory={siteDirectory}
                   tabID={tab.id}
                   ownerSessionId={tab.ownerSessionId}
+                  profileId={tab.profileId}
                   visible={shown && browserZone.isOpen}
                 />
               )}

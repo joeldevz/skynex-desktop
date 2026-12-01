@@ -1,3 +1,4 @@
+import { browserAgentMessages } from './browser-agent.i18n';
 import type { I18nKey } from './en';
 import { settingsDict } from './pl.settings';
 import { linearIssuePickerI18n } from './linear-issue-picker.i18n';
@@ -41,6 +42,7 @@ import { sessionReferencesI18n } from './session-references.i18n';
 import { guestStatusViewI18n } from './guest-status-view.i18n';
 
 export const dict: Record<I18nKey, string> = {
+  ...browserAgentMessages('pl'),
   'chat.messageBody.tts.playbackFailed': 'Odtwarzanie głosu nie powiodło się. Sprawdź Ustawienia → Głos oraz głosy zainstalowane w systemie.',
   'chat.messageBody.tts.listenSummary': 'Odsłuchaj podsumowanie',
   'chat.messageBody.tts.preparing': 'Przygotowywanie dźwięku',
@@ -694,6 +696,8 @@ export const dict: Record<I18nKey, string> = {
   'sessions.scheduledTasks.dialog.actions.deleteAria': 'Usuń {taskName}',
   'sessions.scheduledTasks.dialog.loading': 'Ładowanie zadań...',
   'sessions.scheduledTasks.dialog.empty.noTasks': 'Brak zaplanowanych zadań.',
+  'sessions.scheduledTasks.dialog.empty.description': 'Wybierz, co uruchomić i kiedy zacząć.',
+  'sessions.scheduledTasks.dialog.actions.retry': 'Spróbuj ponownie',
   'sessions.scheduledTasks.dialog.empty.selectProject': 'Wybierz projekt, aby zarządzać zaplanowanymi zadaniami.',
   'sessions.scheduledTasks.dialog.error.chooseProjectFirst': 'Najpierw wybierz projekt',
   'sessions.scheduledTasks.dialog.toast.loadFailed': 'Nie udało się załadować zaplanowanych zadań',
@@ -753,6 +757,10 @@ export const dict: Record<I18nKey, string> = {
   'sessions.scheduledTasks.editor.title.edit': 'Edytuj zaplanowane zadanie',
   'sessions.scheduledTasks.editor.title.new': 'Nowe zaplanowane zadanie',
   'sessions.scheduledTasks.editor.description': 'Zaplanuj prompt dla nowej lub istniejącej sesji.',
+  'sessions.scheduledTasks.editor.section.action': 'Co wykonać',
+  'sessions.scheduledTasks.editor.section.schedule': 'Kiedy uruchomić',
+  'sessions.scheduledTasks.editor.section.destination': 'Gdzie uruchomić',
+  'sessions.scheduledTasks.editor.section.advanced': 'Opcje zaawansowane',
   'sessions.scheduledTasks.editor.sessionMode': 'Tryb sesji',
   'sessions.scheduledTasks.editor.newSession': 'Nowa sesja',
   'sessions.scheduledTasks.editor.existingSession': 'Istniejąca sesja',
@@ -1942,6 +1950,16 @@ export const dict: Record<I18nKey, string> = {
   'contextPanel.browser.history.label': 'Ostatnie adresy',
   'contextPanel.browser.history.forget': 'Usuń z historii',
   'contextPanel.browser.newTab': 'Nowa karta przeglądarki',
+  'contextPanel.browser.profile.main': 'Główny',
+  'contextPanel.browser.profile.active': 'Profil przeglądarki: {name}',
+  'contextPanel.browser.profile.title': 'Profile przeglądarki',
+  'contextPanel.browser.profile.create': 'Utwórz profil',
+  'contextPanel.browser.profile.description': 'Każdy profil ma własne karty i sesje logowania.',
+  'contextPanel.browser.profile.name': 'Nazwa profilu',
+  'contextPanel.browser.profile.invalid': 'Wybierz inną nazwę dla tego profilu.',
+  'contextPanel.browser.profile.delete.title': 'Usuń profil przeglądarki',
+  'contextPanel.browser.profile.delete.description': 'Usunąć {name}? Jego karty, pliki cookie i dane witryn zostaną utracone.',
+  'contextPanel.browser.profile.delete.failed': 'Nie udało się usunąć profilu. Spróbuj ponownie.',
   'contextPanel.browser.empty': 'Przeglądarka internetowa',
   'contextPanel.browser.emptyHint': 'Wprowadź adres powyżej, aby rozpocząć przeglądanie',
   'contextPanel.browser.inspectUnavailable': 'Nie można sprawdzić tej strony z panelu przeglądarki.',

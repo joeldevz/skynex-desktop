@@ -1,3 +1,4 @@
+import { browserAgentMessages } from './browser-agent.i18n';
 import type { I18nKey } from './en';
 import { settingsDict } from './zh-TW.settings';
 import { linearIssuePickerI18n } from './linear-issue-picker.i18n';
@@ -41,6 +42,7 @@ import { sessionReferencesI18n } from './session-references.i18n';
 import { guestStatusViewI18n } from './guest-status-view.i18n';
 
 export const dict: Record<I18nKey, string> = {
+  ...browserAgentMessages('zh-TW'),
   'chat.messageBody.tts.playbackFailed': '語音播放失敗。請檢查設定 → 語音及系統中安裝的語音。',
   'chat.messageBody.tts.listenSummary': '聆聽摘要',
   'chat.messageBody.tts.preparing': '正在準備音訊',
@@ -540,6 +542,8 @@ export const dict: Record<I18nKey, string> = {
   'sessions.scheduledTasks.dialog.actions.deleteAria': '刪除 {taskName}',
   'sessions.scheduledTasks.dialog.loading': '正在載入任務...',
   'sessions.scheduledTasks.dialog.empty.noTasks': '暫無排程任務。',
+  'sessions.scheduledTasks.dialog.empty.description': '選擇要執行的任務及其開始時間。',
+  'sessions.scheduledTasks.dialog.actions.retry': '重試',
   'sessions.scheduledTasks.dialog.empty.selectProject': '請選擇一個專案來管理排程任務。',
   'sessions.scheduledTasks.dialog.error.chooseProjectFirst': '請先選擇一個專案',
   'sessions.scheduledTasks.dialog.toast.loadFailed': '載入排程任務失敗',
@@ -599,6 +603,10 @@ export const dict: Record<I18nKey, string> = {
   'sessions.scheduledTasks.editor.title.edit': '編輯排程任務',
   'sessions.scheduledTasks.editor.title.new': '新增排程任務',
   'sessions.scheduledTasks.editor.description': '為新會話或現有會話排程提示詞。',
+  'sessions.scheduledTasks.editor.section.action': '執行內容',
+  'sessions.scheduledTasks.editor.section.schedule': '執行時間',
+  'sessions.scheduledTasks.editor.section.destination': '執行位置',
+  'sessions.scheduledTasks.editor.section.advanced': '進階選項',
   'sessions.scheduledTasks.editor.sessionMode': '會話模式',
   'sessions.scheduledTasks.editor.newSession': '新會話',
   'sessions.scheduledTasks.editor.existingSession': '現有會話',
@@ -1604,6 +1612,16 @@ export const dict: Record<I18nKey, string> = {
   'contextPanel.browser.history.label': '最近造訪的網址',
   'contextPanel.browser.history.forget': '從歷史紀錄中移除',
   'contextPanel.browser.newTab': '新增瀏覽器分頁',
+  'contextPanel.browser.profile.main': '主要設定檔',
+  'contextPanel.browser.profile.active': '瀏覽器設定檔：{name}',
+  'contextPanel.browser.profile.title': '瀏覽器設定檔',
+  'contextPanel.browser.profile.create': '建立設定檔',
+  'contextPanel.browser.profile.description': '每個設定檔都有自己的分頁及登入狀態。',
+  'contextPanel.browser.profile.name': '設定檔名稱',
+  'contextPanel.browser.profile.invalid': '請為此設定檔選擇其他名稱。',
+  'contextPanel.browser.profile.delete.title': '刪除瀏覽器設定檔',
+  'contextPanel.browser.profile.delete.description': '要刪除 {name} 嗎？其分頁、Cookie 和網站資料將會遺失。',
+  'contextPanel.browser.profile.delete.failed': '無法刪除設定檔，請重試。',
   'contextPanel.browser.empty': '網頁瀏覽器',
   'contextPanel.browser.emptyHint': '在上方輸入網址開始瀏覽',
   'contextPanel.browser.inspectUnavailable': '無法從瀏覽器面板檢查此頁面。',

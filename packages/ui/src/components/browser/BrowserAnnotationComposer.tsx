@@ -7,6 +7,8 @@ import { Spinner } from '@/components/ui/spinner';
 import { useI18n } from '@/lib/i18n';
 import { isIMECompositionEvent } from '@/lib/ime';
 
+import { BROWSER_OVERLAY_PILL } from './browserOverlayStyles';
+
 type BrowserAnnotationVoice = {
   status: 'idle' | 'recording' | 'uploading' | 'failed';
   error: string | null;
@@ -48,7 +50,7 @@ export function BrowserAnnotationComposer({ textareaRef, comment, onCommentChang
   }, [comment, textareaRef]);
 
   return (
-    <div className="oc-glass-tooltip flex w-full min-w-0 flex-col gap-0.5 rounded-[22px] border border-border p-1.5 ps-4 font-sans shadow-[0_8px_28px_rgb(0_0_0/.3)]">
+    <div className={`${BROWSER_OVERLAY_PILL} flex w-full min-w-0 flex-col gap-0.5 ps-4`}>
       {error ? <span role="status" className="truncate typography-meta text-muted-foreground" title={error}>{error}</span> : null}
       <div className="flex min-w-0 items-center gap-2">
         <textarea

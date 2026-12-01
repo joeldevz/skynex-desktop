@@ -99,6 +99,10 @@ export const settingsDict = {
   'settings.view.home.cards.usage.title': '使用量',
   'settings.view.home.cards.usage.description': '割り当てと支出の表示',
   'settings.view.unavailable.title': '利用できません',
+  'settings.browser.media.title': 'カメラとマイク',
+  'settings.browser.media.blocked': 'Skynex はこのプロファイルの設定を保存します。このバージョンではサイトはどちらのデバイスも使用できません。',
+  'settings.browser.media.camera': 'カメラの使用リクエストを許可',
+  'settings.browser.media.microphone': 'マイクの使用リクエストを許可',
   'settings.view.unavailable.description': 'このランタイムではこの設定ページは利用できません。',
   'settings.view.badge.beta': 'ベータ',
 

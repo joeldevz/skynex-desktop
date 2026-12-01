@@ -2,17 +2,19 @@ import { afterEach, describe, expect, test } from 'bun:test';
 
 import { clearDesktopSessionNotifications, getDesktopProductAnalyticsSettings, setDesktopProductAnalyticsEnabled, isBrowserClientRuntime, isDesktopLocalOriginActive, openSessionInOwningHostWindow, recordDesktopFeature, recordDesktopProductInteraction, takePendingDesktopSessionLinks } from './desktop';
 
+type ProductAnalyticsInvokeArgs = { enabled?: boolean; event?: string; feature?: string; action?: string };
+
 describe('desktop product analytics settings', () => {
   afterEach(() => { Reflect.deleteProperty(globalThis, 'window'); });
 
   test('reads and saves the preference even when analytics is unavailable', async () => {
-    const calls: Array<{ command: string; args: { enabled?: boolean } }> = [];
+    const calls: Array<{ command: string; args: ProductAnalyticsInvokeArgs }> = [];
     Object.defineProperty(globalThis, 'window', { configurable: true, value: {
       location: { origin: 'openchamber-ui://app' },
       __OPENCHAMBER_ELECTRON__: { runtime: 'electron' },
       __OPENCHAMBER_LOCAL_ORIGIN__: 'http://127.0.0.1:51761',
       __OPENCHAMBER_API_BASE_URL__: 'http://127.0.0.1:51761',
-      __OPENCHAMBER_DESKTOP__: { invoke: async (command: string, args: { enabled?: boolean }) => {
+      __OPENCHAMBER_DESKTOP__: { invoke: async (command: string, args: ProductAnalyticsInvokeArgs) => {
         calls.push({ command, args });
         return { enabled: command === 'desktop_get_product_analytics_settings', available: false };
       } },
@@ -37,15 +39,14 @@ describe('desktop product analytics settings', () => {
   });
 
   test('attributes interactions to the current runtime rather than the packaged page origin', () => {
-    type InteractionArgs = { event: string } | { feature: string; action: string };
-    const calls: Array<{ command: string; args: InteractionArgs }> = [];
+    const calls: Array<{ command: string; args: ProductAnalyticsInvokeArgs }> = [];
     const localOrigin = 'http://127.0.0.1:51761';
     const renderer = {
       location: { origin: 'openchamber-ui://app' },
       __OPENCHAMBER_ELECTRON__: { runtime: 'electron' },
       __OPENCHAMBER_LOCAL_ORIGIN__: localOrigin,
       __OPENCHAMBER_API_BASE_URL__: localOrigin,
-      __OPENCHAMBER_DESKTOP__: { invoke: async (command: string, args: InteractionArgs) => {
+      __OPENCHAMBER_DESKTOP__: { invoke: async (command: string, args: ProductAnalyticsInvokeArgs) => {
         calls.push({ command, args });
         return true;
       } },

@@ -1,15 +1,20 @@
-import { afterEach, beforeEach, describe, expect, mock, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test';
+import * as runtime from '@/lib/runtime-switch';
+import { selectBrowserProfileTabs, useUIStore } from '@/stores/useUIStore';
+import { endAgentTurn } from './agentControl';
+import { forgetBrowserTabOpenedWithAddress } from './devServerWait';
 
 type RequestContext = { directory: string | null; sessionId: string | null };
 type Listener = (event: {
-  type: string;
+  type: 'browser-control-request';
   requestId: string;
   action: string;
   parameters: Record<string, unknown>;
   context: RequestContext;
-}) => void;
+} | { type: 'browser-control-cancel'; requestId: string }) => void;
 
 const posted: Array<{ requestId: string; ok: boolean; data?: unknown; error?: string }> = [];
+let onResult: ((result: (typeof posted)[number]) => void) | undefined;
 const claims: string[] = [];
 /** Flipped to false to play the client that lost the race for a request. */
 let grantClaims = true;
@@ -23,6 +28,7 @@ mock.module('@/lib/runtime-fetch', () => ({
       return { ok: true, status: 200, json: async () => ({ granted: grantClaims }) };
     }
     posted.push(body);
+    onResult?.(body);
     return { ok: true, status: 200 };
   }),
 }));
@@ -37,6 +43,7 @@ const {
   registerBrowserCloser,
   registerBrowserController,
   registerBrowserOpener,
+  registerBrowserProfileController,
   registerSleepingBrowserTab,
   setShownBrowserTab,
 } = await import('./controlClient');
@@ -162,7 +169,7 @@ describe('opening a page before any view exists', () => {
 
   test('on a driving host, an open reports that the page can be driven', async () => {
     // Only an Electron renderer can drive the page it shows.
-    Object.defineProperty(globalThis, 'window', { value: { __OPENCHAMBER_ELECTRON__: {} }, configurable: true, writable: true });
+    Object.defineProperty(globalThis, 'window', { value: Object.assign(new EventTarget(), { __OPENCHAMBER_ELECTRON__: {} }), configurable: true, writable: true });
     cleanups.push(() => Reflect.deleteProperty(globalThis, 'window'));
     cleanups.push(registerBrowserOpener(() => 'tab-new'));
 
@@ -183,6 +190,148 @@ describe('opening a page before any view exists', () => {
     expect(data.viewportApplied).toBe(false);
     expect(typeof data.note).toBe('string');
   });
+});
+
+describe('browser profile requests', () => {
+  beforeEach(resetRequests);
+
+  afterEach(() => {
+    while (cleanups.length > 0) cleanups.pop()?.();
+  });
+
+  test('lists and creates profile metadata without selecting a profile', async () => {
+    cleanups.push(registerBrowserProfileController({
+      list: async () => [{ id: 'Main', name: 'Main', cookies: ['secret'] }],
+      create: async (name) => ({ id: 'f80948e9-7bd2-4eaa-905e-e8714d894c77', name, cookies: ['secret'] }),
+    }));
+
+    emit('browser.profiles.list', {});
+    await wait(10);
+    emit('browser.profiles.create', { name: 'Research' });
+    await wait(10);
+
+    expect(posted.map(({ data }) => data)).toEqual([
+      { profiles: [{ id: 'Main', name: 'Main' }] },
+      { profile: { id: 'f80948e9-7bd2-4eaa-905e-e8714d894c77', name: 'Research' } },
+    ]);
+    expect(claims).toEqual(['req-1', 'req-1']);
+  });
+
+  test('refuses a legacy profile deletion request without dispatching to a tab', async () => {
+    const profileId = 'f80948e9-7bd2-4eaa-905e-e8714d894c77';
+    const ran: string[] = [];
+    cleanups.push(tab('profile-page', ran));
+
+    emit('browser.profiles.delete', { profileId, tabId: 'profile-page' });
+    await wait(10);
+
+    expect(ran).toEqual([]);
+    expect(posted[0]).toEqual({
+      requestId: 'req-1',
+      ok: false,
+      error: 'Browser profiles can only be deleted from the desktop interface.',
+    });
+  });
+
+  test('does not expose the desktop profile controller to isolated spaces', async () => {
+    const calls: string[] = [];
+    const profileId = 'f80948e9-7bd2-4eaa-905e-e8714d894c77';
+    cleanups.push(registerBrowserProfileController({
+      list: async () => { calls.push('list'); return []; },
+      create: async (name) => { calls.push('create'); return { id: profileId, name }; },
+    }));
+    const context = { ...UNKNOWN_CONTEXT, directory: '/spaces/0123456789ab/project' };
+    emit('browser.profiles.list', {}, context);
+    emit('browser.profiles.create', { name: 'Research' }, context);
+    await wait(10);
+
+    expect(calls).toEqual([]);
+    expect(posted.map(({ error }) => error)).toEqual(Array(2).fill('Browser profiles are unavailable in isolated spaces.'));
+  });
+
+  test('opens in the requested profile and never falls back when the opener refuses it', async () => {
+    const opened: Array<{ url: string; profileId?: string }> = [];
+    const ran: string[] = [];
+    cleanups.push(registerBrowserOpener((url, _context, profileId) => {
+      opened.push({ url, profileId });
+      return 'agent-tab';
+    }));
+    cleanups.push(tab('user-tab', ran));
+
+    emitOpen({ url: 'https://example.test', profileId: 'Main' });
+    await wait(10);
+    expect(opened).toEqual([{ url: 'https://example.test', profileId: 'Main' }]);
+    expect(ran).toEqual([]);
+
+    cleanups.push(registerBrowserOpener(() => null));
+    emitOpen({ url: 'https://example.test', profileId: 'f80948e9-7bd2-4eaa-905e-e8714d894c77' });
+    await wait(10);
+    expect(posted.at(-1)?.ok).toBe(false);
+    expect(ran).toEqual([]);
+  });
+
+  test('rejects noncanonical profile ids before opening a tab', async () => {
+    const opened: string[] = [];
+    cleanups.push(registerBrowserOpener((url) => { opened.push(url); return 'new-tab'; }));
+
+    emitOpen({ url: 'https://example.test', profileId: 'F80948E9-7BD2-4EAA-905E-E8714D894C77' });
+    await wait(10);
+
+    expect(opened).toEqual([]);
+    expect(posted[0]?.ok).toBe(false);
+  });
+
+  test.each(['implicit', 'explicit'] as const)('remote desktop keeps %s actions out of a local named-profile tab', async (selection) => {
+    const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+    Object.defineProperty(globalThis, 'window', {
+      value: Object.assign(new EventTarget(), { __OPENCHAMBER_ELECTRON__: { runtime: 'electron' } }), configurable: true, writable: true,
+    });
+    cleanups.push(() => {
+      if (previousWindow) Object.defineProperty(globalThis, 'window', previousWindow);
+      else Reflect.deleteProperty(globalThis, 'window');
+    });
+    const key = spyOn(runtime, 'getRuntimeKey').mockReturnValue('local');
+    cleanups.push(() => key.mockRestore());
+    const context = { directory: '/profile-fixture', sessionId: 'fixture-session' };
+    const url = 'https://fixture.invalid/';
+    const store = useUIStore.getState();
+    const { browserProfiles, contextPanelByDirectory } = store;
+    cleanups.push(() => useUIStore.setState({ browserProfiles, contextPanelByDirectory }));
+
+    const profile = store.createBrowserProfile('Broker fixture');
+    if (!profile) throw new Error('Named browser profile fixture was not created');
+    const tabId = store.openAgentBrowserTab(context.directory, url, context.sessionId, profile.id);
+    if (!tabId) throw new Error('Local named-profile tab fixture was not opened');
+    cleanups.push(() => forgetBrowserTabOpenedWithAddress(context.directory, tabId));
+    const { tabs } = selectBrowserProfileTabs(useUIStore.getState(), context.directory, profile.id);
+    const savedTab = tabs.find((entry) => entry.id === tabId);
+    if (!savedTab || savedTab.profileId !== profile.id || savedTab.ownerSessionId !== context.sessionId) {
+      throw new Error('Store did not assign the local tab to the fixture profile and session');
+    }
+
+    const ran: string[] = [];
+    cleanups.push(registerBrowserController({
+      tabId: savedTab.id,
+      directory: context.directory,
+      ownerSessionId: savedTab.ownerSessionId,
+      describe: () => ({ title: '', url }),
+      run: async (action) => { ran.push(action); return { url }; },
+    }));
+    cleanups.push(() => endAgentTurn(context.sessionId));
+    const parameters = selection === 'explicit' ? { tabId } : {};
+    const snapshot = () => new Promise<(typeof posted)[number]>((resolve) => {
+      onResult = resolve;
+      emit('browser.snapshot', parameters, context);
+    });
+    cleanups.push(() => { onResult = undefined; });
+
+    expect(await snapshot()).toMatchObject({ requestId: 'req-1', ok: true, data: { url } });
+    expect(ran).toEqual(['browser.snapshot']);
+
+    key.mockReturnValue('host:fixture');
+    const result = await snapshot();
+    expect({ ok: result.ok, dispatched: ran.length }).toEqual({ ok: false, dispatched: 1 });
+  }, 2_000);
 });
 
 describe('choosing the tab an action runs in', () => {
@@ -312,6 +461,21 @@ describe('tabs belong to the session that opened them', () => {
 
   const sessionA: RequestContext = { directory: '/repo-a', sessionId: 'ses_a' };
   const sessionB: RequestContext = { directory: '/repo-b', sessionId: 'ses_b' };
+
+  test.each(['same project', 'other project'] as const)('explicit tab lookup stays scoped: %s', async (scope) => {
+    const sameProject = scope === 'same project';
+    const ran: string[] = [];
+    const directory = sameProject ? '/repo-a' : '/repo-b';
+    cleanups.push(tab('scoped-tab', ran, { directory, ownerSessionId: 'ses_a' }));
+    setShownBrowserTab(directory, 'scoped-tab');
+
+    emit('browser.snapshot', { tabId: 'scoped-tab' }, sessionA);
+    await wait(sameProject ? 50 : 600);
+
+    expect(posted).toHaveLength(1);
+    expect(posted[0]?.ok).toBe(sameProject);
+    expect(ran).toEqual(sameProject ? ['scoped-tab:browser.snapshot'] : []);
+  });
 
   test('opens the tab with the calling session and its project', async () => {
     const contexts: RequestContext[] = [];
@@ -664,5 +828,172 @@ describe('closing a tab the session opened', () => {
     expect(closed).toEqual([]);
     expect(posted[0]?.ok).toBe(false);
     expect(posted[0]?.error).toContain('no browser tab with id gone');
+  });
+});
+
+const loadAgentControl = async () => {
+  try {
+    return await import('./agentControl');
+  } catch {
+    return null;
+  }
+};
+
+describe('agent control integration', () => {
+  beforeEach(resetRequests);
+
+  afterEach(async () => {
+    while (cleanups.length > 0) cleanups.pop()?.();
+    const control = await loadAgentControl();
+    control?.resetAgentTabControlForTests?.();
+  });
+
+  const caller: RequestContext = { directory: REPO, sessionId: 'session-agent' };
+
+  test('an identical tab ID in another project has its own controller and human lock', async () => {
+    const control = await loadAgentControl();
+    if (!control) throw new Error('Missing browser control');
+    const id = 'shared-tab';
+    const a: string[] = [];
+    const b: string[] = [];
+    cleanups.push(tab(id, a, { directory: REPO }));
+    cleanups.push(tab(id, b, { directory: '/other' }));
+    const aKey = control.browserTabControlKey(REPO, id);
+    const bKey = control.browserTabControlKey('/other', id);
+    control.takeOverAgentTab(aKey);
+    control.returnAgentTab(bKey);
+    emit('browser.snapshot', { tabId: id }, caller);
+    await wait(50);
+    expect(posted[0]?.ok).toBe(false);
+    emit('browser.snapshot', { tabId: id }, { directory: '/other', sessionId: 'other-agent' });
+    await wait(50);
+    expect(posted[1]?.ok).toBe(true);
+    expect(a).toEqual([]);
+    expect(b).toEqual(['shared-tab:browser.snapshot']);
+    expect(control.getAgentTabControl(aKey)?.mode).toBe('human');
+  });
+
+  test('refuses an action on a human-controlled tab before calling its controller', async () => {
+    const control = await loadAgentControl();
+    expect(control).not.toBeNull();
+    if (!control) return;
+    const ran: string[] = [];
+    cleanups.push(tab('tab-human', ran));
+    control.takeOverAgentTab(control.browserTabControlKey(REPO, 'tab-human'));
+
+    emit('browser.click', { tabId: 'tab-human', selector: '#submit' }, caller);
+    await wait(50);
+
+    expect(ran).toEqual([]);
+    expect(posted[0]?.ok).toBe(false);
+    expect(posted[0]?.error).toContain('user has taken control');
+  });
+
+  test('takeover aborts a running action and answers with the takeover reason', async () => {
+    const control = await loadAgentControl();
+    expect(control).not.toBeNull();
+    if (!control) return;
+    let receivedSignal: AbortSignal | undefined;
+    let markStarted = () => {};
+    const started = new Promise<void>((resolve) => { markStarted = resolve; });
+    cleanups.push(registerBrowserController({
+      tabId: 'tab-takeover-running',
+      directory: REPO,
+      ownerSessionId: 'session-agent',
+      describe: () => ({ title: '', url: '' }),
+      run: async (_action, _parameters, signal?: AbortSignal) => {
+        receivedSignal = signal;
+        markStarted();
+        return new Promise((_resolve, reject) => {
+          signal?.addEventListener('abort', () => reject(signal.reason), { once: true });
+        });
+      },
+    }));
+
+    emit('browser.click', { tabId: 'tab-takeover-running', selector: '#submit' }, caller);
+    await started;
+    control.takeOverAgentTab(control.browserTabControlKey(REPO, 'tab-takeover-running'));
+    await wait(20);
+
+    expect(receivedSignal?.aborted).toBe(true);
+    expect(posted[0]?.ok).toBe(false);
+    expect(posted[0]?.error).toContain('user has taken control');
+  });
+
+  test('passes an AbortSignal to the controller and answers cancellation as a failure', async () => {
+    const control = await loadAgentControl();
+    expect(control).not.toBeNull();
+    if (!control) return;
+    let receivedSignal: AbortSignal | undefined;
+    cleanups.push(registerBrowserController({
+      tabId: 'tab-cancel',
+      directory: REPO,
+      ownerSessionId: 'session-agent',
+      describe: () => ({ title: '', url: '' }),
+      run: async (_action, _parameters, signal?: AbortSignal) => {
+        receivedSignal = signal;
+        return new Promise((_resolve, reject) => {
+          signal?.addEventListener('abort', () => reject(signal.reason), { once: true });
+        });
+      },
+    }));
+
+    emit('browser.click', { tabId: 'tab-cancel', selector: '#submit' }, caller);
+    await wait(20);
+    expect(receivedSignal).toBeInstanceOf(AbortSignal);
+    listener?.({ type: 'browser-control-cancel', requestId: 'req-1' });
+    await wait(20);
+
+    expect(receivedSignal?.aborted).toBe(true);
+    expect(posted[0]?.ok).toBe(false);
+  });
+
+  test('waits for the user to take over and hand back a valid control request', async () => {
+    const control = await loadAgentControl();
+    expect(control).not.toBeNull();
+    if (!control) return;
+    cleanups.push(tab('tab-help', [], { ownerSessionId: 'session-agent' }));
+
+    emit('browser.requestControl', { reason: 'Enter the verification code', timeoutSeconds: 30 }, caller);
+    await wait(20);
+    const key = control.browserTabControlKey(REPO, 'tab-help');
+    expect(control.getAgentTabControl(key)).toEqual({
+      mode: 'help',
+      sessionId: 'session-agent',
+      reason: 'Enter the verification code',
+    });
+    expect(posted).toEqual([]);
+
+    control.takeOverAgentTab(key);
+    control.returnAgentTab(key);
+    await wait(20);
+
+    expect(posted[0]).toEqual({ requestId: 'req-1', ok: true, data: { handedBack: true } });
+  });
+
+  test('rejects a missing or blank control-request reason without entering help', async () => {
+    const control = await loadAgentControl();
+    expect(control).not.toBeNull();
+    if (!control) return;
+    cleanups.push(tab('tab-help-invalid', [], { ownerSessionId: 'session-agent' }));
+
+    emit('browser.requestControl', { reason: '   ', timeoutSeconds: 30 }, caller);
+    await wait(20);
+
+    expect(control.getAgentTabControl(control.browserTabControlKey(REPO, 'tab-help-invalid'))).toBeNull();
+    expect(posted[0]?.ok).toBe(false);
+  });
+
+  test('marks a tab as agent-controlled after a successful action', async () => {
+    const control = await loadAgentControl();
+    expect(control).not.toBeNull();
+    if (!control) return;
+    cleanups.push(tab('tab-agent', [], { ownerSessionId: 'session-agent' }));
+
+    emit('browser.click', { tabId: 'tab-agent', selector: '#submit' }, caller);
+    await wait(20);
+
+    expect(posted[0]?.ok).toBe(true);
+    expect(control.getAgentTabControl(control.browserTabControlKey(REPO, 'tab-agent'))).toEqual({ mode: 'agent', sessionId: 'session-agent', reason: null });
   });
 });

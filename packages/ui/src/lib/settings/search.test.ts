@@ -24,6 +24,18 @@ const runtimeCtx = {
 };
 
 describe('settings search', () => {
+  test('finds browser profile management only in local Electron desktop Settings', () => {
+    const local = { ...runtimeCtx, isWeb: false, isDesktop: true, isLocalElectron: true };
+    const contexts = [local, { ...local, isLocalElectron: false }, { ...local, isMobile: true }, runtimeCtx];
+    const matches = contexts.map((context) => buildSettingsSearchResults({
+      query: 'browser profile',
+      runtimeCtx: context,
+      t,
+      getPageTitle: (page) => page,
+    }).find((result) => result.id === 'browser.profiles')?.page);
+    expect(matches).toEqual(['browser', undefined, undefined, undefined]);
+  });
+
   test('finds the tunnel UI password only on local desktop tunnel settings', () => {
     const contexts = [
       { ...runtimeCtx, isDesktop: true, isDesktopLocalOrigin: true },

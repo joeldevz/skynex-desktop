@@ -1,3 +1,4 @@
+import { browserAgentMessages } from './browser-agent.i18n';
 import { settingsDict } from './nl.settings';
 import { linearIssuePickerI18n } from './linear-issue-picker.i18n';
 import { referencePickerI18n } from './reference-picker.i18n';
@@ -40,6 +41,7 @@ import { sessionReferencesI18n } from './session-references.i18n';
 import { guestStatusViewI18n } from './guest-status-view.i18n';
 
 export const dict = {
+  ...browserAgentMessages('nl'),
   'chat.messageBody.tts.playbackFailed': 'Spraak afspelen is mislukt. Controleer Instellingen → Spraak en de stemmen die op je systeem zijn geïnstalleerd.',
   'chat.messageBody.tts.listenSummary': 'Samenvatting beluisteren',
   'chat.messageBody.tts.preparing': 'Audio voorbereiden',
@@ -514,6 +516,8 @@ export const dict = {
   'sessions.scheduledTasks.dialog.actions.deleteAria': '{taskName} verwijderen',
   'sessions.scheduledTasks.dialog.loading': 'Taken laden...',
   'sessions.scheduledTasks.dialog.empty.noTasks': 'Nog geen geplande taken.',
+  'sessions.scheduledTasks.dialog.empty.description': 'Kies wat je wilt uitvoeren en wanneer het moet beginnen.',
+  'sessions.scheduledTasks.dialog.actions.retry': 'Opnieuw proberen',
   'sessions.scheduledTasks.dialog.empty.selectProject': 'Selecteer een project om geplande taken te beheren.',
   'sessions.scheduledTasks.dialog.error.chooseProjectFirst': 'Kies eerst een project',
   'sessions.scheduledTasks.dialog.toast.loadFailed': 'Kan geplande taken niet laden',
@@ -573,6 +577,10 @@ export const dict = {
   'sessions.scheduledTasks.editor.title.edit': 'Geplande taak bewerken',
   'sessions.scheduledTasks.editor.title.new': 'Nieuwe geplande taak',
   'sessions.scheduledTasks.editor.description': 'Plan een prompt voor een nieuwe of bestaande sessie.',
+  'sessions.scheduledTasks.editor.section.action': 'Wat uitvoeren',
+  'sessions.scheduledTasks.editor.section.schedule': 'Wanneer uitvoeren',
+  'sessions.scheduledTasks.editor.section.destination': 'Waar uitvoeren',
+  'sessions.scheduledTasks.editor.section.advanced': 'Geavanceerde opties',
   'sessions.scheduledTasks.editor.sessionMode': 'Sessiemodus',
   'sessions.scheduledTasks.editor.newSession': 'Nieuwe sessie',
   'sessions.scheduledTasks.editor.existingSession': 'Bestaande sessie',
@@ -1579,6 +1587,16 @@ export const dict = {
   'contextPanel.browser.history.label': 'Recente adressen',
   'contextPanel.browser.history.forget': 'Uit geschiedenis verwijderen',
   'contextPanel.browser.newTab': 'Nieuw browsertabblad',
+  'contextPanel.browser.profile.main': 'Hoofdprofiel',
+  'contextPanel.browser.profile.active': 'Browserprofiel: {name}',
+  'contextPanel.browser.profile.title': 'Browserprofielen',
+  'contextPanel.browser.profile.create': 'Profiel maken',
+  'contextPanel.browser.profile.description': 'Elk profiel heeft eigen tabbladen en aanmeldsessies.',
+  'contextPanel.browser.profile.name': 'Profielnaam',
+  'contextPanel.browser.profile.invalid': 'Kies een andere naam voor dit profiel.',
+  'contextPanel.browser.profile.delete.title': 'Browserprofiel verwijderen',
+  'contextPanel.browser.profile.delete.description': '{name} verwijderen? De tabbladen, cookies en sitegegevens gaan verloren.',
+  'contextPanel.browser.profile.delete.failed': 'Profiel verwijderen is mislukt. Probeer het opnieuw.',
   'contextPanel.browser.empty': 'Webbrowser',
   'contextPanel.browser.emptyHint': 'Voer hierboven een adres in om op het web te beginnen',
   'contextPanel.browser.inspectUnavailable': 'Deze pagina kan niet vanuit het browserpaneel worden geïnspecteerd.',

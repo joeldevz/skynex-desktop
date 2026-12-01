@@ -1,4 +1,9 @@
 import { canReuseManagedOpenCodePreflight } from './opencode-readiness.mjs';
+import { browserProfileIdFromPartition, browserProfilePartition } from './browser-profile-partition.mjs';
+import { readBrowserProfileMediaSettings, updateBrowserProfileMediaSettings } from './browser-profile-media-settings.mjs';
+import { createBrowserPanelMediaAccess } from './browser-panel-media-access.mjs';
+import { updateBrowserProfileMediaDecision } from './browser-profile-media-decisions.mjs';
+import { deleteBrowserProfile } from './browser-profile-deletion.mjs';
 import { createDesktopProductAnalytics } from './product-analytics-runtime.mjs';
 import { isEnterpriseMode } from '@openchamber/web/server/lib/enterprise-mode.js';
 import { isPlainObject } from '@openchamber/web/server/lib/shared/guards.js';
@@ -14,6 +19,7 @@ import path from 'node:path';
 import { execFile, spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
+import { z } from 'zod';
 import updaterPkg from 'electron-updater';
 import { ElectronSshManager } from './ssh-manager.mjs';
 import { collectLocalFileDiagnostics, collectSshBufferDiagnostics } from '@openchamber/web/server/lib/diagnostics/local-files.js';
@@ -89,7 +95,7 @@ import {
   readQuakeModeSettings,
   selectQuakeToggleAction,
 } from './quake-mode.mjs';
-import { createContextMenuLabels, menuLabel, normalizeMenuLocale, roleMenuItem } from './menu-locales.mjs';
+import { BROWSER_MEDIA_LABEL_DICTIONARIES, createContextMenuLabels, menuLabel, normalizeMenuLocale, roleMenuItem } from './menu-locales.mjs';
 import { createCopyLinkMenuHook } from './context-menu-clipboard.mjs';
 import { resolveUpdaterFeed } from './updater-feed.mjs';
 import {
@@ -109,6 +115,7 @@ import { keepSessionCookies } from './browser-panel-cookies.mjs';
 import {
   browserPanelPermissionAuditDetails,
   browserPanelWindowOpenTarget,
+  createBrowserPanelContentsResolver,
   plainChromeUserAgent,
   shouldAllowBrowserPanelCertificateError,
   shouldAllowBrowserPanelPermission,
@@ -143,7 +150,7 @@ try {
 log.initialize();
 log.transports.file.maxSize = 5 * 1024 * 1024;
 log.transports.file.level = 'info';
-log.transports.console.level = isDev ? 'debug' : 'warn';
+log.transports.console.level = isDev ? 'debug' : false;
 
 // The in-process web server runs in this same Node process and uses plain
 // `console.log/warn/error`. Without piping console through electron-log,
@@ -448,22 +455,21 @@ const flushRendererStorage = async () => {
     .map((window) => window.webContents
       .executeJavaScript("window.dispatchEvent(new Event('openchamber:flush-persisted-state'))", true)
       .catch(() => undefined));
-  // The browser panel's logins: session cookies get an expiry so they outlive
-  // the quit (browser-panel-cookies.mjs), and Chromium writes cookies to disk
-  // on a timer, so a sign-in shortly before quitting would be lost with the rest.
-  const panelSession = session.fromPartition(BROWSER_PANEL_PARTITION);
-  const panelCookies = keepSessionCookies(panelSession.cookies, {
-    onError: (error) => log.warn('[electron] could not keep a browser panel session cookie:', error?.message || error),
+  // Browser profile cookies get an expiry and flush before app.exit(), which
+  // skips Chromium's normal storage shutdown.
+  const browserSessions = [session.fromPartition(BROWSER_PANEL_PARTITION), ...browserProfileSessions.values()];
+  const browserCookieFlushes = browserSessions.map((browserSession) => keepSessionCookies(browserSession.cookies, {
+    onError: (error) => log.warn('[electron] could not keep a browser profile session cookie:', error?.message || error),
   })
-    .then(() => panelSession.cookies.flushStore())
+    .then(() => browserSession.cookies.flushStore())
     .catch((error) => {
-      log.warn('[electron] browser panel cookie flush before quit failed:', error);
-    });
+      log.warn('[electron] browser profile cookie flush before quit failed:', error);
+    }));
   await Promise.race([
-    Promise.all([...pages, panelCookies]),
+    Promise.all([...pages, ...browserCookieFlushes]),
     new Promise((resolve) => setTimeout(resolve, RENDERER_STORAGE_FLUSH_TIMEOUT_MS)),
   ]);
-  for (const storageSession of [session.defaultSession, panelSession]) {
+  for (const storageSession of [session.defaultSession, ...browserSessions]) {
     try {
       storageSession.flushStorageData();
     } catch (error) {
@@ -1151,58 +1157,89 @@ const injectRuntimeConfigIntoHtml = (html) => {
  */
 const BROWSER_PANEL_PARTITION = 'persist:openchamber-browser';
 
-/**
- * Denies device and location access to pages shown in the browser panel.
- *
- * Electron grants permission requests by default when no handler is set. The
- * panel loads whatever address the user types, so that default would hand a
- * page the camera, the microphone, or the user's location without anything
- * being asked or shown — a browser people would not tolerate.
- *
- * This denies rather than prompts: a prompt is the right end state, but a
- * silent grant is the one outcome that must not stay. Denials are logged so a
- * page that legitimately needs something is diagnosable rather than mysterious.
- */
-const MAX_FAVICON_BYTES = 512 * 1024;
-const FAVICON_MIME_TYPES = new Set([
-  'image/x-icon',
-  'image/vnd.microsoft.icon',
-  'image/png',
-  'image/jpeg',
-  'image/gif',
-  'image/webp',
-  'image/svg+xml',
-]);
-
-/**
- * Resolves a web contents id to a browser-panel view, or refuses.
- *
- * These commands take an id from the renderer, and an id is guessable. Without
- * this a compromised renderer could point capture or the debugger at another
- * window's contents. Membership of the panel's own session is the proof: only
- * views created with that partition have it, and nothing else in the app does.
- */
-const resolveBrowserPanelContents = (rawId) => {
-  const id = Number.isFinite(rawId) ? Math.trunc(rawId) : null;
-  if (id === null || id < 0) throw new Error('webContentsId is required');
-  const target = webContents.fromId(id);
-  if (!target || target.isDestroyed()) throw new Error('WebContents not found');
-  if (!isPanelSession(target.session)) {
-    throw new Error('That view is not a browser panel page');
-  }
-  return target;
-};
-
 /** Panel pages the agent has worked in; their debugger session holds focus emulation. */
 const focusEmulatedPanelContents = new WeakSet();
 
 /**
  * The sessions of the browser panel: the user's persistent one, and one per
- * isolated space whose pages are shown. Membership is what the panel commands
- * check, so a space's view answers to annotation and capture like any other.
+ * isolated space whose pages are shown. Guest commands also require the exact
+ * attachment to the window invoking them.
  */
 const panelSessions = new Set();
 const isPanelSession = (candidate) => panelSessions.has(candidate);
+const browserPanelAttachments = new WeakMap();
+const guardedBrowserPanelHosts = new WeakSet();
+const resolveBrowserPanelContents = createBrowserPanelContentsResolver({
+  lookupContents: (id) => webContents.fromId(id),
+  isPanelSession,
+  attachmentOf: (target) => {
+    const attachment = browserPanelAttachments.get(target);
+    if (attachment && !attachment.host.isDestroyed() && target.hostWebContents === attachment.host) return attachment;
+    return undefined;
+  },
+});
+const browserProfileSessions = new Map();
+const deletingBrowserProfiles = new Set();
+const browserProfileIdsBySession = new WeakMap();
+const isUserBrowserPanelSession = (candidate) => (
+  candidate === session.fromPartition(BROWSER_PANEL_PARTITION) || browserProfileIdsBySession.has(candidate)
+);
+
+const browserMediaStateSchema = z.object({
+  revision: z.number().int().positive().safe(),
+  visible: z.boolean(),
+  agentControlled: z.boolean(),
+});
+
+const browserPanelMedia = createBrowserPanelMediaAccess({
+  readContext: (contents) => {
+    if (!contents || contents.isDestroyed()) return null;
+    const attachment = browserPanelAttachments.get(contents);
+    if (!attachment || attachment.host.isDestroyed() || contents.hostWebContents !== attachment.host
+      || contents.session !== attachment.session || contents.getType() !== 'webview') return null;
+    const host = attachment.host;
+    const owner = BrowserWindow.fromWebContents(host);
+    const profileId = contents.session === session.fromPartition(BROWSER_PANEL_PARTITION)
+      ? 'main' : browserProfileIdsBySession.get(contents.session);
+    if (!profileId || deletingBrowserProfiles.has(profileId)) return null;
+    let origin;
+    try { origin = new URL(contents.getURL()).origin; } catch { return null; }
+    return {
+      profileId,
+      origin,
+      documentId: `${contents.id}:${attachment.documentGeneration}`,
+      isLocalRenderer: isLocalSender(host),
+      isRegularIntegratedPage: true,
+      isIsolatedSpace: false,
+      isAgentControlled: attachment.mediaState?.agentControlled !== false,
+      isForeground: attachment.mediaState?.visible === true && !contents.isLoadingMainFrame()
+        && owner?.isVisible() === true && !owner.isMinimized() && owner.isFocused(),
+    };
+  },
+  readSettings: readAnalyticsSettings,
+  writeDecision: (decision, stillEligible) => mutateSettingsRoot((root) => {
+    readAnalyticsSettings();
+    if (!stillEligible()) throw new Error('Browser media request is no longer eligible');
+    return updateBrowserProfileMediaDecision(root, decision);
+  }),
+  promptForPermission: async ({ origin, devices }, contents) => {
+    const attachment = browserPanelAttachments.get(contents);
+    const owner = attachment && BrowserWindow.fromWebContents(attachment.host);
+    if (!owner || owner.isDestroyed()) return false;
+    const labels = BROWSER_MEDIA_LABEL_DICTIONARIES[normalizeMenuLocale(readPreferredLocale())];
+    const result = await dialog.showMessageBox(owner, {
+      type: 'question',
+      title: 'Skynex',
+      message: origin,
+      detail: devices.map((device) => labels[device]).join('\n'),
+      buttons: [labels.deny, labels.allow],
+      defaultId: 0,
+      cancelId: 0,
+      noLink: true,
+    });
+    return result.response === 1;
+  },
+});
 
 const hardenPanelSession = (panelSession) => {
   if (panelSessions.has(panelSession)) return;
@@ -1210,6 +1247,10 @@ const hardenPanelSession = (panelSession) => {
   panelSession.setUserAgent(plainChromeUserAgent(panelSession.getUserAgent()));
 
   panelSession.setPermissionRequestHandler((contents, permission, callback, details) => {
+    if (permission === 'media') {
+      void browserPanelMedia.requestPermission(contents, permission, details).then(callback, () => callback(false));
+      return;
+    }
     const allowed = shouldAllowBrowserPanelPermission({
       permission,
       requestingUrl: details?.requestingUrl || '',
@@ -1254,6 +1295,18 @@ const hardenBrowserPanelSession = () => {
     }
     callback(false);
   });
+};
+
+const browserProfileSession = (profileId) => {
+  let profileSession = browserProfileSessions.get(profileId);
+  if (!profileSession) {
+    profileSession = session.fromPartition(browserProfilePartition(profileId));
+    browserProfileSessions.set(profileId, profileSession);
+    browserProfileIdsBySession.set(profileSession, profileId);
+    hardenPanelSession(profileSession);
+    profileSession.registerPreloadScript({ type: 'frame', filePath: resolveBrowserPanelPreloadPath() });
+  }
+  return profileSession;
 };
 
 /**
@@ -1335,6 +1388,8 @@ const closeAllSpacePreviewPorts = () => {
   }
 };
 
+const partitionString = z.string().catch('');
+
 /**
  * Every view the page attaches runs in a panel session, and nothing else: the
  * user's panel partition, or a space's partition, whose proxy the renderer asks
@@ -1342,15 +1397,37 @@ const closeAllSpacePreviewPorts = () => {
  * session, cookies and all, with whatever page it loads.
  */
 const guardAttachedWebviews = (contents) => {
+  if (guardedBrowserPanelHosts.has(contents)) return;
+  guardedBrowserPanelHosts.add(contents);
   contents.on('will-attach-webview', (event, webPreferences, params) => {
+    if (!isLocalSender(contents)) {
+      log.warn('[electron] refused a browser webview from an untrusted renderer');
+      event.preventDefault();
+      return;
+    }
     delete webPreferences.preload;
     delete webPreferences.preloadURL;
     webPreferences.nodeIntegration = false;
     webPreferences.contextIsolation = true;
-    const partition = String(webPreferences.partition || params?.partition || '');
-    if (partition === BROWSER_PANEL_PARTITION) return;
+    const partition = partitionString.parse(webPreferences.partition) || partitionString.parse(params?.partition);
+    if (partition === BROWSER_PANEL_PARTITION) {
+      webPreferences.partition = BROWSER_PANEL_PARTITION;
+      return;
+    }
+    const profileId = browserProfileIdFromPartition(partition);
+    if (profileId) {
+      if (deletingBrowserProfiles.has(profileId)) {
+        event.preventDefault();
+        return;
+      }
+      webPreferences.partition = browserProfilePartition(profileId);
+      browserProfileSession(profileId);
+      return;
+    }
     const spaceId = spaceIdOfPreviewPartition(partition);
     if (spaceId) {
+      webPreferences.partition = partition;
+      hardenPanelSession(session.fromPartition(spacePreviewPartition(spaceId)));
       applySpacePreviewProxy(spaceId).catch((error) => {
         log.warn(`[electron] could not apply the preview proxy of space ${spaceId}: ${error?.message || error}`);
       });
@@ -1358,6 +1435,18 @@ const guardAttachedWebviews = (contents) => {
     }
     log.warn('[electron] refused a webview outside the browser panel sessions');
     event.preventDefault();
+  });
+  contents.on('did-attach-webview', (_event, guest) => {
+    if (contents.isDestroyed() || guest.isDestroyed() || guest.getType() !== 'webview'
+      || guest.hostWebContents !== contents || !isLocalSender(contents)) return;
+    const approvedSession = guest.session;
+    if (isPanelSession(approvedSession)) {
+      const attachment = { host: contents, session: approvedSession, documentGeneration: 0, mediaState: null };
+      browserPanelAttachments.set(guest, attachment);
+      guest.on('did-start-navigation', (event) => {
+        if (event.isMainFrame && !event.isSameDocument) attachment.documentGeneration += 1;
+      });
+    }
   });
 };
 
@@ -2668,6 +2757,7 @@ const createBrowserWindow = ({ label, restoreGeometry, url, runtimeConfig = {}, 
       trayEnabled: isMacMenuBarEnabled(),
     }),
   }));
+  guardAttachedWebviews(browserWindow.webContents);
   browserWindow.__ocLabel = label || nextWindowLabel();
   browserWindow.__ocRuntimeConfig = { apiBaseUrl: desktopApiBaseUrl, clientToken: desktopClientToken, requestHeaders: desktopRequestHeaders };
   browserWindow.__ocInitScript = buildInitScript(desktopLocalOrigin, state.bootOutcome, desktopApiBaseUrl, desktopClientToken, desktopRequestHeaders);
@@ -4423,8 +4513,19 @@ const closeAllDevTunnels = () => {
   pending.then((client) => client.closeAll()).catch(() => {});
 };
 
-const handleInvoke = async (browserWindow, command, args = {}) => {
+const handleInvoke = async (browserWindow, command, args = {}, sender) => {
   switch (command) {
+    case 'desktop_get_browser_media_settings': {
+      return readBrowserProfileMediaSettings(readAnalyticsSettings(), args?.profileId);
+    }
+    case 'desktop_set_browser_media_settings': {
+      const settings = { camera: args?.camera, microphone: args?.microphone };
+      await mutateSettingsRoot((root) => {
+        readAnalyticsSettings();
+        return updateBrowserProfileMediaSettings(root, args?.profileId, settings);
+      });
+      return settings;
+    }
     case 'desktop_get_product_analytics_settings':
       return desktopAnalytics.settings();
     case 'desktop_set_product_analytics_enabled':
@@ -4696,17 +4797,22 @@ const handleInvoke = async (browserWindow, command, args = {}) => {
       return { ready: true };
     }
 
+    case 'desktop_browser_sync_media_state': {
+      const target = resolveBrowserPanelContents(args?.webContentsId, sender);
+      const state = browserMediaStateSchema.parse(args);
+      const attachment = browserPanelAttachments.get(target);
+      if (!attachment || (attachment.mediaState && attachment.mediaState.revision >= state.revision)) return false;
+      attachment.mediaState = state;
+      return true;
+    }
+
     /**
-     * Forces prefers-color-scheme for one previewed page.
-     *
-     * nativeTheme.themeSource is app-wide and would drag OpenChamber's own
-     * appearance along with it, so this goes through the page's own emulation
-     * instead. The debugger session has to stay attached: emulation is part of
-     * that session and resets the moment it detaches.
+     * nativeTheme.themeSource is app-wide; a page's emulation instead stays
+     * scoped to its debugger session and resets when that session detaches.
      */
     case 'desktop_browser_set_color_scheme': {
       const scheme = args.scheme === 'light' || args.scheme === 'dark' ? args.scheme : 'system';
-      const target = resolveBrowserPanelContents(args.webContentsId);
+      const target = resolveBrowserPanelContents(args.webContentsId, sender);
 
       if (!target.debugger.isAttached()) {
         try {
@@ -4740,7 +4846,9 @@ const handleInvoke = async (browserWindow, command, args = {}) => {
      * lives in the debugger session, which therefore stays attached.
      */
     case 'desktop_browser_keep_page_focused': {
-      const target = resolveBrowserPanelContents(args.webContentsId);
+      const target = resolveBrowserPanelContents(args.webContentsId, sender);
+      const attachment = browserPanelAttachments.get(target);
+      if (attachment?.mediaState) attachment.mediaState = { ...attachment.mediaState, agentControlled: true };
       if (!target.debugger.isAttached()) {
         try {
           target.debugger.attach('1.3');
@@ -4759,7 +4867,9 @@ const handleInvoke = async (browserWindow, command, args = {}) => {
     }
 
     case 'desktop_browser_dispatch_input': {
-      const target = resolveBrowserPanelContents(args.webContentsId);
+      const target = resolveBrowserPanelContents(args.webContentsId, sender);
+      const attachment = browserPanelAttachments.get(target);
+      if (attachment?.mediaState) attachment.mediaState = { ...attachment.mediaState, agentControlled: true };
       const kind = args.kind;
       let keyEvents;
       let point;
@@ -4792,59 +4902,50 @@ const handleInvoke = async (browserWindow, command, args = {}) => {
       return { dispatched: true, via: 'input-event' };
     }
 
-    /**
-     * Fetches a page's favicon for the tab strip.
-     *
-     * Done here, in the panel's own session, rather than by the renderer: the
-     * icon often sits behind the same login as the page, and letting the app's
-     * own origin request it would both fail on those and quietly send traffic
-     * to third-party hosts from OpenChamber itself. The bytes come back as a
-     * data URL so nothing else has to fetch anything.
-     */
-    case 'desktop_browser_fetch_favicon': {
-      // Only the user's own panel session may have an icon fetched for it. A space's view has a
-      // session of its own, so its page, whose icon URL the agent chose, gets none: the fetch is
-      // the shell's own request and must reach nothing of the user's on the space's behalf.
-      const view = resolveBrowserPanelContents(args.webContentsId);
-      if (view.session !== session.fromPartition(BROWSER_PANEL_PARTITION)) {
-        throw new Error('A space page has no favicon to fetch');
-      }
-      const target = typeof args.url === 'string' ? args.url.trim() : '';
-      let parsed;
-      try {
-        parsed = new URL(target);
-      } catch {
-        throw new Error('A favicon URL is required');
-      }
-      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-        throw new Error('Unsupported favicon URL');
-      }
-
-      const response = await electronNet.fetch(parsed.toString(), {
-        session: session.fromPartition(BROWSER_PANEL_PARTITION),
-      });
-      if (!response.ok) throw new Error(`Favicon request failed (${response.status})`);
-
-      const mime = (response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
-      if (!FAVICON_MIME_TYPES.has(mime)) throw new Error('Favicon is not an image');
-
-      const buffer = Buffer.from(await response.arrayBuffer());
-      // A tab icon is a few kilobytes; anything of a different order is not one,
-      // and is not worth holding in memory for every tab.
-      if (buffer.length === 0 || buffer.length > MAX_FAVICON_BYTES) {
-        throw new Error('Favicon is not a usable size');
-      }
-      return { dataUrl: `data:${mime};base64,${buffer.toString('base64')}` };
-    }
-
     // Scoped to the browser panel's own partition, so clearing it can never
     // touch OpenChamber's session or any other window's storage.
+    case 'desktop_browser_delete_profile': {
+      const profileId = args?.profileId;
+      const partition = browserProfilePartition(profileId);
+      if (deletingBrowserProfiles.has(profileId)) throw new Error('Browser profile deletion already in progress');
+      deletingBrowserProfiles.add(profileId);
+      try {
+        const targetSession = session.fromPartition(partition);
+        await deleteBrowserProfile({
+          profileId,
+          sessionFromPartition: (name) => session.fromPartition(name),
+          getBrowserGuests: () => webContents.getAllWebContents()
+            .filter((contents) => !contents.isDestroyed() && contents.session === targetSession
+              && (contents.getType() === 'webview' || (contents.getType() === 'window' && isBrowserPanelPopup(BrowserWindow.fromWebContents(contents)))))
+            .map((contents) => ({ partition, webContents: contents })),
+        });
+        await mutateSettingsRoot((root) => {
+          readAnalyticsSettings();
+          const settings = { ...root.browserProfileMediaSettings };
+          delete settings[profileId];
+          return {
+            ...root,
+            browserProfileMediaSettings: settings,
+            browserProfileMediaDecisions: Array.isArray(root.browserProfileMediaDecisions)
+              ? root.browserProfileMediaDecisions.filter((record) => record?.profileId !== profileId) : [],
+          };
+        });
+        return { deleted: true };
+      } finally {
+        deletingBrowserProfiles.delete(profileId);
+      }
+    }
+
     case 'desktop_browser_clear_data': {
       // Exact names only: the panel's own partition, or a space's, whose shape
       // is checked whole. A prefix would also accept a partition that merely
       // starts with one of these names.
-      const partition = typeof args.partition === 'string' ? args.partition.trim() : '';
-      if (partition !== BROWSER_PANEL_PARTITION && spaceIdOfPreviewPartition(partition) === null) {
+      const rawPartition = partitionString.parse(args.partition);
+      const partition = rawPartition.trim();
+      const profileId = browserProfileIdFromPartition(rawPartition);
+      if (partition !== BROWSER_PANEL_PARTITION
+        && profileId === null
+        && spaceIdOfPreviewPartition(partition) === null) {
         throw new Error('Unsupported browser partition');
       }
       const storages = [];
@@ -4858,12 +4959,11 @@ const handleInvoke = async (browserWindow, command, args = {}) => {
       return { cleared: true };
     }
 
+    case 'desktop_browser_measure_page':
     case 'desktop_browser_capture_page': {
-      const wc = resolveBrowserPanelContents(args.webContentsId);
-      const hasClip = args.clip !== undefined;
-      const fullPage = args.fullPage === true;
-      if (hasClip && fullPage) throw new Error('Capture clip and fullPage cannot be used together');
-      if (hasClip || fullPage) {
+      const wc = resolveBrowserPanelContents(args.webContentsId, sender);
+      const measure = command === 'desktop_browser_measure_page';
+      if (measure || args.clip !== undefined) {
         let attached = wc.debugger.isAttached();
         if (!attached) {
           try {
@@ -4874,24 +4974,21 @@ const handleInvoke = async (browserWindow, command, args = {}) => {
           }
         }
         if (!attached) throw new Error('Close DevTools on this page to capture an element or the full page');
-        let clip;
-        let truncated = false;
-        if (fullPage) {
+        if (measure) {
           const metrics = await wc.debugger.sendCommand('Page.getLayoutMetrics');
           const { width, height } = metrics.cssContentSize;
-          truncated = height > 16_384;
-          clip = validateCaptureClip({ x: 0, y: 0, width, height: Math.min(height, 16_384) });
-        } else {
-          clip = validateCaptureClip(args.clip);
+          return {
+            truncated: height > 16_384,
+            clip: validateCaptureClip({ x: 0, y: 0, width, height: Math.min(height, 16_384) }),
+          };
         }
+        const clip = validateCaptureClip(args.clip);
         const screenshot = await wc.debugger.sendCommand('Page.captureScreenshot', {
           format: 'jpeg', quality: 82, captureBeyondViewport: true, clip: { ...clip, scale: 1 },
         });
         const image = nativeImage.createFromBuffer(Buffer.from(screenshot.data, 'base64'));
         const size = image.getSize();
-        const response = { mime: 'image/jpeg', base64: screenshot.data, width: size.width, height: size.height };
-        if (truncated) response.truncated = true;
-        return response;
+        return { mime: 'image/jpeg', base64: screenshot.data, width: size.width, height: size.height };
       }
       const image = await wc.capturePage();
       const buffer = image.toJPEG(82);
@@ -6018,9 +6115,10 @@ const openBrowserPanelTab = (contents, url, background) => {
     loadUrlInsideWebContents(contents, url);
     return;
   }
+  const profileId = browserProfileIdsBySession.get(contents.session);
   host.send('openchamber:emit', {
     event: 'openchamber:browser-panel-open-tab',
-    detail: { webContentsId: contents.id, url, background },
+    detail: { webContentsId: contents.id, url, background, ...(profileId ? { profileId } : {}) },
   });
 };
 
@@ -6052,9 +6150,10 @@ app.on('web-contents-created', (_event, contents) => {
 
   // Pages of a space keep everything in their own view: a window or tab of
   // theirs would leave the space's session for the user's.
-  const isUserPanelPage = () => contents.session === session.fromPartition(BROWSER_PANEL_PARTITION);
+  const isUserPanelPage = () => isUserBrowserPanelSession(contents.session);
 
   contents.setWindowOpenHandler(({ url, disposition, postBody }) => {
+    if (deletingBrowserProfiles.has(browserProfileIdsBySession.get(contents.session))) return { action: 'deny' };
     const target = isUserPanelPage()
       ? browserPanelWindowOpenTarget({ url, disposition, hasPostBody: Boolean(postBody) })
       : 'in-place';
@@ -6065,7 +6164,12 @@ app.on('web-contents-created', (_event, contents) => {
         overrideBrowserWindowOptions: {
           parent: hostWindow ?? undefined,
           autoHideMenuBar: true,
-          webPreferences: BROWSER_PANEL_POPUP_WEB_PREFERENCES,
+          webPreferences: {
+            ...BROWSER_PANEL_POPUP_WEB_PREFERENCES,
+            partition: browserProfileIdsBySession.has(contents.session)
+              ? browserProfilePartition(browserProfileIdsBySession.get(contents.session))
+              : BROWSER_PANEL_PARTITION,
+          },
         },
       };
     }
@@ -6078,6 +6182,10 @@ app.on('web-contents-created', (_event, contents) => {
   });
 
   contents.on('did-create-window', (popup) => {
+    if (deletingBrowserProfiles.has(browserProfileIdsBySession.get(contents.session))) {
+      popup.destroy();
+      return;
+    }
     trackBrowserPanelPopup(contents, popup);
   });
 });
@@ -6155,9 +6263,21 @@ ipcMain.handle('openchamber:invoke', async (event, command, args) => {
   }
   const local = isLocalSender(event.sender);
   const browserWindow = BrowserWindow.fromWebContents(event.sender);
+  if ((command === 'desktop_browser_delete_profile'
+    || command === 'desktop_browser_sync_media_state'
+    || command === 'desktop_browser_set_color_scheme'
+    || command === 'desktop_browser_keep_page_focused'
+    || command === 'desktop_browser_dispatch_input'
+    || command === 'desktop_browser_capture_page'
+    || command === 'desktop_browser_measure_page'
+    || command === 'desktop_get_browser_media_settings'
+    || command === 'desktop_set_browser_media_settings')
+    && (!local || !browserWindow || !event.senderFrame || event.senderFrame !== event.sender.mainFrame)) {
+    throw new Error('IPC not available for this frame');
+  }
   if ((command === 'desktop_record_product_analytics_interaction' || command === 'desktop_record_product_analytics_feature')
     && (!local || !browserWindow || !event.senderFrame || event.senderFrame !== event.sender.mainFrame)) return false;
-  const result = await handleInvoke(browserWindow, command, args);
+  const result = await handleInvoke(browserWindow, command, args, event.sender);
   return !local && command === 'desktop_hosts_get' ? redactHostsConfigForRemote(result) : result;
 });
 

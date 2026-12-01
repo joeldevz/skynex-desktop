@@ -1,3 +1,4 @@
+import { browserAgentMessages } from './browser-agent.i18n';
 import type { I18nKey } from './en';
 import { settingsDict } from './es.settings';
 import { linearIssuePickerI18n } from './linear-issue-picker.i18n';
@@ -41,6 +42,7 @@ import { sessionReferencesI18n } from './session-references.i18n';
 import { guestStatusViewI18n } from './guest-status-view.i18n';
 
 export const dict: Record<I18nKey, string> = {
+  ...browserAgentMessages('es'),
   'chat.messageBody.tts.playbackFailed': 'No se pudo reproducir la voz. Revisa Configuración → Voz y las voces instaladas en tu sistema.',
   'chat.messageBody.tts.listenSummary': 'Escuchar resumen',
   'chat.messageBody.tts.preparing': 'Preparando audio',
@@ -523,7 +525,9 @@ export const dict: Record<I18nKey, string> = {
   "sessions.scheduledTasks.dialog.actions.editAria": "Editar {taskName}",
   "sessions.scheduledTasks.dialog.actions.deleteAria": "Eliminar {taskName}",
   "sessions.scheduledTasks.dialog.loading": "Cargando tareas...",
-  "sessions.scheduledTasks.dialog.empty.noTasks": "No hay tareas programadas aún.",
+  "sessions.scheduledTasks.dialog.empty.noTasks": "Aún no hay tareas programadas",
+  "sessions.scheduledTasks.dialog.empty.description": "Elige qué quieres ejecutar y cuándo debe empezar.",
+  "sessions.scheduledTasks.dialog.actions.retry": "Reintentar",
   "sessions.scheduledTasks.dialog.empty.selectProject": "Selecciona un proyecto para gestionar tareas programadas.",
   "sessions.scheduledTasks.dialog.error.chooseProjectFirst": "Elige un proyecto primero",
   "sessions.scheduledTasks.dialog.toast.loadFailed": "No se pudo cargar tareas programadas",
@@ -583,6 +587,10 @@ export const dict: Record<I18nKey, string> = {
   "sessions.scheduledTasks.editor.title.edit": "Editar tarea programada",
   "sessions.scheduledTasks.editor.title.new": "Nueva tarea programada",
   "sessions.scheduledTasks.editor.description": "Programa un prompt para una sesión nueva o existente.",
+  "sessions.scheduledTasks.editor.section.action": "Qué hacer",
+  "sessions.scheduledTasks.editor.section.schedule": "Cuándo ejecutar",
+  "sessions.scheduledTasks.editor.section.destination": "Dónde ejecutar",
+  "sessions.scheduledTasks.editor.section.advanced": "Opciones avanzadas",
   "sessions.scheduledTasks.editor.sessionMode": "Modo de sesión",
   "sessions.scheduledTasks.editor.newSession": "Nueva sesión",
   "sessions.scheduledTasks.editor.existingSession": "Sesión existente",
@@ -1576,6 +1584,16 @@ export const dict: Record<I18nKey, string> = {
   "contextPanel.browser.history.label": "Direcciones recientes",
   "contextPanel.browser.history.forget": "Quitar del historial",
   "contextPanel.browser.newTab": "Nueva pestaña del navegador",
+  "contextPanel.browser.profile.main": "Principal",
+  "contextPanel.browser.profile.active": "Perfil del navegador: {name}",
+  "contextPanel.browser.profile.title": "Perfiles del navegador",
+  "contextPanel.browser.profile.create": "Crear perfil",
+  "contextPanel.browser.profile.description": "Cada perfil tiene sus propias pestañas e inicios de sesión.",
+  "contextPanel.browser.profile.name": "Nombre del perfil",
+  "contextPanel.browser.profile.invalid": "Elige otro nombre para este perfil.",
+  "contextPanel.browser.profile.delete.title": "Eliminar perfil del navegador",
+  "contextPanel.browser.profile.delete.description": "¿Eliminar {name}? Se perderán sus pestañas, cookies y datos de sitios.",
+  "contextPanel.browser.profile.delete.failed": "No se pudo eliminar el perfil. Inténtalo de nuevo.",
   "contextPanel.browser.empty": "Navegador web",
   "contextPanel.browser.emptyHint": "Ingrese una dirección arriba para comenzar a navegar",
   "contextPanel.browser.inspectUnavailable": "Esta página no se puede inspeccionar desde el panel del navegador.",

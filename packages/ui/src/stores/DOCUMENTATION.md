@@ -221,6 +221,24 @@ Examples:
 
 These stores coordinate visible app state, navigation, selected context-panel tabs, dialogs, and lightweight feature flags. Context surfaces open in zones around the chat (`lib/surfaces/DOCUMENTATION.md`, Zones): `contextSurfaceZones` is the per-device placement, and each `contextPanelByDirectory` entry keeps the right zone in its top-level `isOpen`/`expanded`/`activeTabId` and the left and bottom zones in `zones`. Store version 24 added them; older state loads with everything on the right. `useUIStore.activeSurface` selects the primary mobile view and the few desktop views that are promoted out of the context panel. It is not a desktop tab selection. A browser tab opened by an agent (`openAgentBrowserTab`) is created in the calling session's directory and persists that session as `ownerSessionId`; tabs the user opens, and tabs saved before owners existed, have none. Agent browser actions use it to keep sessions out of each other's tabs (`packages/web/server/lib/browser-control/DOCUMENTATION.md`). Opening a new browser tab with an address (`openContextPreview`, `openContextBrowser`, `openAgentBrowserTab`) notes it, keyed by directory and tab id, in the session-only set in `lib/browser/devServerWait.ts`; the tab's first mount reads and forgets it. Only a noted tab waits for its dev server on the first load. A tab restored from saved state, or remounted later, loads once and shows the failure. A waiting tab retries after a pause that grows from 0.5 s to 4 s within its 40 s wait. While it is out of sight (another tab in front, the panel closed, another project on screen, the window hidden) it holds the retry and retries when shown again; a tab the agent opened or has acted on keeps retrying out of sight. When those openers hit a tab that already exists, they send it a session-only load request instead. A mounted tab that shows a failure, or has not shown a page yet, loads the address the way a typed one loads, wait included, so a failure from launch does not stay up once a project action starts the server; a tab showing a working page ignores the request and is only focused, keeping what the person had on it.
 
+Electron also stores a profile catalog in `useUIStore`. `Main` is the permanent
+profile for browser tabs saved before profiles existed. Named profiles use
+canonical v4 UUIDs. Browser tabs remain directory-scoped and carry their profile
+ID; `browserActiveTabByDirectory` remembers one selected tab per directory and
+profile. `selectBrowserProfileTabs(state, directory, profileId?)` returns the
+profile, its tabs and its active tab ID for a renderer selector. Profile creation
+does not select the new profile. `setActiveBrowserProfile` changes the selected
+profile, and `openAgentBrowserTab(directory, url, ownerSessionId, profileId?)`
+can place a background tab in a validated profile without changing selection.
+The UI store persists profile names, IDs, tab URLs and tab selection; Chromium
+owns site data, and the store does not export cookies.
+Profile assignment does not apply to isolated-space browser previews, whose
+  partition and tab behavior remain space-owned. Web and mobile browser behavior
+  continues to use Main; VS Code continues to remove browser tabs during restore.
+  After native deletion succeeds, `removeBrowserProfile` removes the named
+  profile and its tabs across directories, retaining other profiles and falling
+  back to Main when the removed profile was selected.
+
 Context-panel session chats render in this app as a chat column pinned to
 their session (`ChatView` `pinnedSession`, see the sync documentation's
 *Pinned chat columns*). Only the active chat tab is mounted while the panel is

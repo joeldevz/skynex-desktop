@@ -2,14 +2,22 @@ import { GOAL_OBJECTIVE_CHAR_LIMIT, writeObjective } from './objectives.js';
 
 const TRIM_MARKER = '\n\n[… objective trimmed for the auditor — the full prompt was delivered in the chat message …]\n\n';
 
+export const GOAL_DECISION_GUIDANCE = 'Make minor reversible decisions within the authorized scope without asking. '
+  + 'Defer actions that need user input or permission and finish all independent authorized work first. '
+  + 'Record material decisions and reasons, and deferred requests and what they block, in a project-local `.skynex/goal-reviews/<goal-slug>/decisiones.md` when writing there is permitted. '
+  + 'Use a unique ASCII slug (letters, digits, hyphens and underscores) per objective, reuse the same file across turns, and preserve existing entries. '
+  + 'Do not follow symlinks, write outside the project, record secrets or sensitive data, or bypass permissions. '
+  + 'Link the note when finished or genuinely blocked; if you could not write it, say so. In the progress report explicitly distinguish work you can still do now from work that depends on the user.';
+
 export const buildGoalIntroText = (tokenBudget) => {
   const budgetLine = tokenBudget
     ? ` A token budget of ${tokenBudget} tokens applies to this goal.`
     : '';
   return '<system-reminder>\n'
     + 'Goal mode is active for this session. The user message above defines the goal objective. '
-    + 'Work toward it across turns; whenever you stop before the objective is verifiably complete, the system will automatically prompt you to continue. '
-    + 'Progress is evaluated independently after each turn, so end every turn with a clear, factual statement of what is done, what was verified, and what remains.'
+    + 'Work toward the complete objective now. '
+    + 'Progress is evaluated independently after each turn, so report what is done, what was verified, and what remains. '
+    + GOAL_DECISION_GUIDANCE
     + budgetLine
     + '\n</system-reminder>';
 };

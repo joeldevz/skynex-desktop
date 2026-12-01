@@ -1,3 +1,4 @@
+import { browserAgentMessages } from './browser-agent.i18n';
 import { settingsDict } from './en.settings';
 import { linearIssuePickerI18n } from './linear-issue-picker.i18n';
 import { referencePickerI18n } from './reference-picker.i18n';
@@ -40,6 +41,7 @@ import { sessionReferencesI18n } from './session-references.i18n';
 import { guestStatusViewI18n } from './guest-status-view.i18n';
 
 export const dict = {
+  ...browserAgentMessages('en'),
   'chat.messageBody.tts.playbackFailed': 'Voice playback failed. Check Settings → Voice and the speech voices installed on your system.',
   'chat.messageBody.tts.listenSummary': 'Listen to summary',
   'chat.messageBody.tts.preparing': 'Preparing audio',
@@ -514,6 +516,8 @@ export const dict = {
   'sessions.scheduledTasks.dialog.actions.deleteAria': 'Delete {taskName}',
   'sessions.scheduledTasks.dialog.loading': 'Loading tasks...',
   'sessions.scheduledTasks.dialog.empty.noTasks': 'No scheduled tasks yet.',
+  'sessions.scheduledTasks.dialog.empty.description': 'Choose what to run and when it should start.',
+  'sessions.scheduledTasks.dialog.actions.retry': 'Try again',
   'sessions.scheduledTasks.dialog.empty.selectProject': 'Select a project to manage scheduled tasks.',
   'sessions.scheduledTasks.dialog.error.chooseProjectFirst': 'Choose a project first',
   'sessions.scheduledTasks.dialog.toast.loadFailed': 'Failed to load scheduled tasks',
@@ -573,6 +577,10 @@ export const dict = {
   'sessions.scheduledTasks.editor.title.edit': 'Edit scheduled task',
   'sessions.scheduledTasks.editor.title.new': 'New scheduled task',
   'sessions.scheduledTasks.editor.description': 'Schedule a prompt for a new or existing session.',
+  'sessions.scheduledTasks.editor.section.action': 'What to do',
+  'sessions.scheduledTasks.editor.section.schedule': 'When to run',
+  'sessions.scheduledTasks.editor.section.destination': 'Where to run',
+  'sessions.scheduledTasks.editor.section.advanced': 'Advanced options',
   'sessions.scheduledTasks.editor.sessionMode': 'Session mode',
   'sessions.scheduledTasks.editor.newSession': 'New session',
   'sessions.scheduledTasks.editor.existingSession': 'Existing session',
@@ -1584,6 +1592,16 @@ export const dict = {
   'contextPanel.browser.history.label': 'Recent addresses',
   'contextPanel.browser.history.forget': 'Remove from history',
   'contextPanel.browser.newTab': 'New browser tab',
+  'contextPanel.browser.profile.main': 'Main',
+  'contextPanel.browser.profile.active': 'Browser profile: {name}',
+  'contextPanel.browser.profile.title': 'Browser profiles',
+  'contextPanel.browser.profile.create': 'Create profile',
+  'contextPanel.browser.profile.description': 'Each profile has its own tabs and sign-ins.',
+  'contextPanel.browser.profile.name': 'Profile name',
+  'contextPanel.browser.profile.invalid': 'Choose a different name for this profile.',
+  'contextPanel.browser.profile.delete.title': 'Delete browser profile',
+  'contextPanel.browser.profile.delete.description': 'Delete {name}? Its tabs, cookies, and site data will be lost.',
+  'contextPanel.browser.profile.delete.failed': 'Could not delete profile. Try again.',
   'contextPanel.browser.empty': 'Web browser',
   'contextPanel.browser.emptyHint': 'Enter an address above to start browsing the web',
   'contextPanel.browser.inspectUnavailable': 'This page cannot be inspected from the browser panel.',

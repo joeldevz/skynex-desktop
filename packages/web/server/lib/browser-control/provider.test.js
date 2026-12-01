@@ -132,6 +132,29 @@ describe('browser control router', () => {
     expect(JSON.parse(proxied[0].body).parameters).toEqual({ selector: '#country', label: 'Canada' });
   });
 
+  test('refuses explicit profile operations when an extension provider is selected', async () => {
+    for (const [action, parameters] of [
+      ['browser.profiles.list', {}],
+      ['browser.profiles.create', { name: 'Research' }],
+      ['browser.open', { url: 'https://example.test/', profileId: 'Main' }],
+    ]) {
+      const { router, brokerCalls, proxied, persisted, resets } = createRouter();
+      await expect(router.request(action, parameters)).rejects.toMatchObject({ status: 400 });
+      expect(brokerCalls).toHaveLength(0);
+      expect(proxied).toHaveLength(0);
+      expect(persisted).toHaveLength(0);
+      expect(resets).toHaveLength(0);
+    }
+  });
+
+  test('routes explicit profile operations to the built-in browser when selected', async () => {
+    const { router, brokerCalls, proxied } = createRouter({ settings: { browserProvider: 'builtin' } });
+    await router.request('browser.profiles.list', {});
+    await router.request('browser.open', { url: 'https://example.test/', profileId: 'Main' });
+    expect(brokerCalls.map(({ action }) => action)).toEqual(['browser.profiles.list', 'browser.open']);
+    expect(proxied).toHaveLength(0);
+  });
+
   test('rejects browser actions unavailable to extensions before contacting them', async () => {
     for (const [action, parameters] of [
       ['browser.press', { key: 'Escape' }],

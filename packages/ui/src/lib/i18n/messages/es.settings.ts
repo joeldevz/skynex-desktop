@@ -99,6 +99,10 @@ export const settingsDict = {
   "settings.view.home.cards.usage.title": "Uso",
   "settings.view.home.cards.usage.description": "Cuota + visibilidad del gasto",
   "settings.view.unavailable.title": "No disponible",
+  "settings.browser.media.title": "Cámara y micrófono",
+  "settings.browser.media.blocked": "Skynex guarda estas preferencias para este perfil. Los sitios no pueden usar ninguno de los dos dispositivos en esta versión.",
+  "settings.browser.media.camera": "Permitir solicitudes de cámara",
+  "settings.browser.media.microphone": "Permitir solicitudes de micrófono",
   "settings.view.unavailable.description": "Esta página de configuración no está disponible en este entorno de ejecución.",
   "settings.view.badge.beta": "beta",
 

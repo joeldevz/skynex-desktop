@@ -1,3 +1,4 @@
+import { browserAgentMessages } from './browser-agent.i18n';
 import { settingsDict } from './fr.settings';
 import { linearIssuePickerI18n } from './linear-issue-picker.i18n';
 import { referencePickerI18n } from './reference-picker.i18n';
@@ -40,6 +41,7 @@ import { sessionReferencesI18n } from './session-references.i18n';
 import { guestStatusViewI18n } from './guest-status-view.i18n';
 
 export const dict = {
+  ...browserAgentMessages('fr'),
   'chat.messageBody.tts.playbackFailed': 'La lecture vocale a échoué. Vérifiez Paramètres → Voix et les voix installées sur votre système.',
   'chat.messageBody.tts.listenSummary': 'Écouter le résumé',
   'chat.messageBody.tts.preparing': 'Préparation audio',
@@ -355,6 +357,8 @@ export const dict = {
   'sessions.scheduledTasks.dialog.actions.deleteAria': 'Supprimer {taskName}',
   'sessions.scheduledTasks.dialog.loading': 'Chargement des tâches...',
   'sessions.scheduledTasks.dialog.empty.noTasks': 'Aucune tâche planifiée pour l\'instant.',
+  'sessions.scheduledTasks.dialog.empty.description': 'Choisissez quoi exécuter et quand lancer la tâche.',
+  'sessions.scheduledTasks.dialog.actions.retry': 'Réessayer',
   'sessions.scheduledTasks.dialog.empty.selectProject': 'Sélectionnez un projet pour gérer les tâches planifiées.',
   'sessions.scheduledTasks.dialog.error.chooseProjectFirst': 'Choisissez d\'abord un projet',
   'sessions.scheduledTasks.dialog.toast.loadFailed': 'Échec du chargement des tâches planifiées',
@@ -414,6 +418,10 @@ export const dict = {
   'sessions.scheduledTasks.editor.title.edit': 'Modifier une tâche planifiée',
   'sessions.scheduledTasks.editor.title.new': 'Nouvelle tâche planifiée',
   'sessions.scheduledTasks.editor.description': 'Planifiez un prompt pour une session nouvelle ou existante.',
+  'sessions.scheduledTasks.editor.section.action': 'Quoi faire',
+  'sessions.scheduledTasks.editor.section.schedule': 'Quand exécuter',
+  'sessions.scheduledTasks.editor.section.destination': 'Où exécuter',
+  'sessions.scheduledTasks.editor.section.advanced': 'Options avancées',
   'sessions.scheduledTasks.editor.sessionMode': 'Mode de session',
   'sessions.scheduledTasks.editor.newSession': 'Nouvelle session',
   'sessions.scheduledTasks.editor.existingSession': 'Session existante',
@@ -1409,6 +1417,16 @@ export const dict = {
   'contextPanel.browser.history.label': 'Adresses récentes',
   'contextPanel.browser.history.forget': 'Retirer de l’historique',
   'contextPanel.browser.newTab': 'Nouvel onglet du navigateur',
+  'contextPanel.browser.profile.main': 'Principal',
+  'contextPanel.browser.profile.active': 'Profil du navigateur : {name}',
+  'contextPanel.browser.profile.title': 'Profils du navigateur',
+  'contextPanel.browser.profile.create': 'Créer un profil',
+  'contextPanel.browser.profile.description': 'Chaque profil a ses propres onglets et sessions de connexion.',
+  'contextPanel.browser.profile.name': 'Nom du profil',
+  'contextPanel.browser.profile.invalid': 'Choisissez un autre nom pour ce profil.',
+  'contextPanel.browser.profile.delete.title': 'Supprimer le profil du navigateur',
+  'contextPanel.browser.profile.delete.description': 'Supprimer {name} ? Ses onglets, cookies et données de site seront perdus.',
+  'contextPanel.browser.profile.delete.failed': 'Impossible de supprimer le profil. Réessayez.',
   'contextPanel.browser.empty': 'Navigateur Internet',
   'contextPanel.browser.emptyHint': 'Entrez une adresse ci-dessus pour commencer à naviguer sur le Web',
   'contextPanel.tab.closeTabAria': 'Fermer l\'onglet {label}',

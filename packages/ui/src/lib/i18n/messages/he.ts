@@ -1,3 +1,4 @@
+import { browserAgentMessages } from './browser-agent.i18n';
 import { settingsDict } from './he.settings';
 import { linearIssuePickerI18n } from './linear-issue-picker.i18n';
 import { referencePickerI18n } from './reference-picker.i18n';
@@ -40,6 +41,7 @@ import { sessionReferencesI18n } from './session-references.i18n';
 import { guestStatusViewI18n } from './guest-status-view.i18n';
 
 export const dict = {
+  ...browserAgentMessages('he'),
   'chat.messageBody.tts.playbackFailed': 'השמעת הקול נכשלה. בדקו את הגדרות → קול ואת הקולות המותקנים במערכת.',
   'chat.messageBody.tts.listenSummary': 'האזנה לסיכום',
   'chat.messageBody.tts.preparing': 'מכין את השמע',
@@ -470,6 +472,8 @@ export const dict = {
   'sessions.scheduledTasks.dialog.actions.deleteAria': 'מחק את {taskName}',
   'sessions.scheduledTasks.dialog.loading': 'טוען משימות…',
   'sessions.scheduledTasks.dialog.empty.noTasks': 'עדיין אין משימות מתוזמנות.',
+  'sessions.scheduledTasks.dialog.empty.description': 'בחרו מה להפעיל ומתי להתחיל.',
+  'sessions.scheduledTasks.dialog.actions.retry': 'ניסיון חוזר',
   'sessions.scheduledTasks.dialog.empty.selectProject': 'יש לבחור פרויקט כדי לנהל משימות מתוזמנות.',
   'sessions.scheduledTasks.dialog.error.chooseProjectFirst': 'יש לבחור פרויקט קודם',
   'sessions.scheduledTasks.dialog.toast.loadFailed': 'טעינת המשימות המתוזמנות נכשלה',
@@ -529,6 +533,10 @@ export const dict = {
   'sessions.scheduledTasks.editor.title.edit': 'ערוך משימה מתוזמנת',
   'sessions.scheduledTasks.editor.title.new': 'משימה מתוזמנת חדשה',
   'sessions.scheduledTasks.editor.description': 'תזמון הנחיה להפעלה חדשה או קיימת.',
+  'sessions.scheduledTasks.editor.section.action': 'מה לבצע',
+  'sessions.scheduledTasks.editor.section.schedule': 'מתי לבצע',
+  'sessions.scheduledTasks.editor.section.destination': 'היכן לבצע',
+  'sessions.scheduledTasks.editor.section.advanced': 'אפשרויות מתקדמות',
   'sessions.scheduledTasks.editor.sessionMode': 'סוג הפעלה',
   'sessions.scheduledTasks.editor.newSession': 'הפעלה חדשה',
   'sessions.scheduledTasks.editor.existingSession': 'הפעלה קיימת',
@@ -1538,6 +1546,16 @@ export const dict = {
   'contextPanel.browser.history.label': 'כתובות אחרונות',
   'contextPanel.browser.history.forget': 'הסר מההיסטוריה',
   'contextPanel.browser.newTab': 'כרטיסיית דפדפן חדשה',
+  'contextPanel.browser.profile.main': 'ראשי',
+  'contextPanel.browser.profile.active': 'פרופיל דפדפן: {name}',
+  'contextPanel.browser.profile.title': 'פרופילי דפדפן',
+  'contextPanel.browser.profile.create': 'יצירת פרופיל',
+  'contextPanel.browser.profile.description': 'לכל פרופיל יש כרטיסיות והתחברויות משלו.',
+  'contextPanel.browser.profile.name': 'שם הפרופיל',
+  'contextPanel.browser.profile.invalid': 'יש לבחור שם אחר לפרופיל הזה.',
+  'contextPanel.browser.profile.delete.title': 'מחיקת פרופיל דפדפן',
+  'contextPanel.browser.profile.delete.description': 'למחוק את {name}? הכרטיסיות, קובצי ה-cookie ונתוני האתרים שלו יימחקו.',
+  'contextPanel.browser.profile.delete.failed': 'לא ניתן למחוק את הפרופיל. יש לנסות שוב.',
   'contextPanel.browser.empty': 'דפדפן אינטרנט',
   'contextPanel.browser.emptyHint': 'יש להזין כתובת למעלה כדי להתחיל לגלוש',
   'contextPanel.browser.inspectUnavailable': 'אי אפשר לבדוק את הדף הזה מחלונית הדפדפן.',

@@ -1,3 +1,4 @@
+import { browserAgentMessages } from './browser-agent.i18n';
 import type { I18nKey } from './en';
 import { settingsDict } from './ko.settings';
 import { linearIssuePickerI18n } from './linear-issue-picker.i18n';
@@ -41,6 +42,7 @@ import { sessionReferencesI18n } from './session-references.i18n';
 import { guestStatusViewI18n } from './guest-status-view.i18n';
 
 export const dict: Record<I18nKey, string> = {
+  ...browserAgentMessages('ko'),
   'chat.messageBody.tts.playbackFailed': '음성을 재생하지 못했습니다. 설정 → 음성과 시스템에 설치된 음성을 확인하세요.',
   'chat.messageBody.tts.listenSummary': '요약 듣기',
   'chat.messageBody.tts.preparing': '음성 준비 중',
@@ -515,6 +517,8 @@ export const dict: Record<I18nKey, string> = {
   'sessions.scheduledTasks.dialog.actions.deleteAria': '{taskName} 삭제',
   'sessions.scheduledTasks.dialog.loading': '작업 로드 중…',
   'sessions.scheduledTasks.dialog.empty.noTasks': '아직 예약 작업 없음',
+  'sessions.scheduledTasks.dialog.empty.description': '실행할 작업과 시작 시간을 선택하세요.',
+  'sessions.scheduledTasks.dialog.actions.retry': '다시 시도',
   'sessions.scheduledTasks.dialog.empty.selectProject': '예약 작업을 관리할 프로젝트를 선택하세요.',
   'sessions.scheduledTasks.dialog.error.chooseProjectFirst': '먼저 프로젝트를 선택하세요',
   'sessions.scheduledTasks.dialog.toast.loadFailed': '예약 작업 로드 실패',
@@ -574,6 +578,10 @@ export const dict: Record<I18nKey, string> = {
   'sessions.scheduledTasks.editor.title.edit': '예약 작업 편집',
   'sessions.scheduledTasks.editor.title.new': '새 예약 작업',
   'sessions.scheduledTasks.editor.description': '새 세션이나 기존 세션에 보낼 프롬프트를 예약합니다.',
+  'sessions.scheduledTasks.editor.section.action': '실행할 작업',
+  'sessions.scheduledTasks.editor.section.schedule': '실행 시간',
+  'sessions.scheduledTasks.editor.section.destination': '실행 위치',
+  'sessions.scheduledTasks.editor.section.advanced': '고급 옵션',
   'sessions.scheduledTasks.editor.sessionMode': '세션 모드',
   'sessions.scheduledTasks.editor.newSession': '새 세션',
   'sessions.scheduledTasks.editor.existingSession': '기존 세션',
@@ -1585,6 +1593,16 @@ export const dict: Record<I18nKey, string> = {
   'contextPanel.browser.history.label': '최근 주소',
   'contextPanel.browser.history.forget': '기록에서 제거',
   'contextPanel.browser.newTab': '새 브라우저 탭',
+  'contextPanel.browser.profile.main': '기본',
+  'contextPanel.browser.profile.active': '브라우저 프로필: {name}',
+  'contextPanel.browser.profile.title': '브라우저 프로필',
+  'contextPanel.browser.profile.create': '프로필 만들기',
+  'contextPanel.browser.profile.description': '프로필마다 탭과 로그인 세션이 따로 유지됩니다.',
+  'contextPanel.browser.profile.name': '프로필 이름',
+  'contextPanel.browser.profile.invalid': '이 프로필에 다른 이름을 지정하세요.',
+  'contextPanel.browser.profile.delete.title': '브라우저 프로필 삭제',
+  'contextPanel.browser.profile.delete.description': '{name}을(를) 삭제하시겠습니까? 탭, 쿠키 및 사이트 데이터가 사라집니다.',
+  'contextPanel.browser.profile.delete.failed': '프로필을 삭제할 수 없습니다. 다시 시도하세요.',
   'contextPanel.browser.empty': '웹 브라우저',
   'contextPanel.browser.emptyHint': '위에 주소를 입력하여 탐색을 시작하세요',
   'contextPanel.browser.inspectUnavailable': '브라우저 패널에서 이 페이지를 검사할 수 없습니다.',

@@ -424,25 +424,41 @@ The server (`packages/web/server/lib/fs/ripgrep.js`) looks for ripgrep in this o
 - Tunnel lifecycle integration through the web server runtime.
 - Remote dev-server previews use a direct WebSocket tunnel when the instance has an HTTP address. Relay-only instances keep the encrypted relay transport in the renderer and bridge its raw bytes to the browser panel through a local Electron listener.
 - Auto-update checks, downloads, and restart/apply flow.
-- The browser panel's own session (`persist:openchamber-browser`): its storage is
-  cleared only through the scoped clear-data command, and camera, microphone,
-  location, and device-picker requests from pages shown there are denied. A focused
+- The browser panel's Main session (`persist:openchamber-browser`) and named
+  profile sessions (`persist:openchamber-browser-profile:<lowercase UUID v4>`)
+  keep their storage separate from OpenChamber and isolated spaces. Electron
+  accepts profile partitions only from a trusted local renderer and validates
+  the full partition name before creating a session. These sessions use the
+  browser panel's permission policy. Storage clearing uses the exact owning
+  partition. Camera and microphone each require an enabled profile switch,
+  a foreground human-controlled tab and native consent. Decisions are remembered
+  by profile, canonical origin and device in the desktop settings file. Native
+  attachment, focus and document identity are revalidated after the prompt and
+  before queued decision writes. Media permission checks stay denied so each
+  request reaches this live gate. Missing control state, remote hosts, background
+  tabs, agent control and isolated spaces cannot obtain access. Deleting a profile
+  removes its switches and saved decisions. Location and device-picker requests
+  remain denied. A focused
   page can write to the system clipboard, so its normal Copy controls and native
   paste work across tabs and local applications. Clipboard reads are limited to a
   focused page on the literal `localhost` hostname. External and tunnelled pages
   cannot read the system clipboard. Electron
   grants permission requests by default when no handler is set, and the panel
-  loads whatever address the user types. Tab favicons are fetched in this
-  session too, so icons behind the page's own login resolve and the app's origin
-  never requests anything from a third-party host. Self-signed loopback HTTPS
+  loads whatever address the user types. The tab strip uses a generic browser
+  icon and Electron makes no favicon requests on its behalf. Self-signed loopback HTTPS
   pages may use an untrusted certificate authority; certificate failures for
-  external hosts and all other certificate errors remain blocked. Its cookies
-  and storage are flushed to disk before quitting, because `app.exit()` skips
-  Chromium's own shutdown write and a fresh sign-in would be lost. Electron
+  external hosts and all other certificate errors remain blocked. Main and
+  profile cookies and storage used in the current run are flushed to disk before
+  quitting, because `app.exit()` skips Chromium's own shutdown write and a fresh
+  sign-in would be lost. Electron
   drops session cookies (no expiry) on quit, and many sign-ins live in one, so
   before quitting they are rewritten with an expiry (`browser-panel-cookies.mjs`),
   as Chrome keeps them when it continues where you left off.
-- `window.open` from a page in that session (`browserPanelWindowOpenTarget`): a
+  Deleting a named profile closes its guest pages and popups, blocks new
+  attachments during deletion, and clears its Chromium storage and cache. Main
+  and isolated-space sessions are not deletion targets. The local top-level
+  renderer removes tab metadata only after the native operation succeeds.
+- `window.open` from a Main or profile page (`browserPanelWindowOpenTarget`): a
   scripted popup opens as a sandboxed child window of the app window, keeping
   `window.opener`, so a Google, GitHub or SSO sign-in can post its result back;
   the popup itself may open nothing further. Chromium reports `window.open(url)`
@@ -450,8 +466,10 @@ The server (`packages/web/server/lib/fs/ripgrep.js`) looks for ripgrep in this o
   session's preload (`browser-panel-preload.cjs`, exposes nothing) marks every
   `window.open` that keeps its opener as a popup. A link aimed at a new tab is
   noopener by default and becomes a panel tab
-  (`openchamber:browser-panel-open-tab` to the renderer). Pages of an
-  isolated space keep everything in place, so nothing leaves the space's session.
+  (`openchamber:browser-panel-open-tab` to the renderer). Profile tab events carry
+  their `profileId`; Main events omit it. Sign-in popups use the opener's native
+  session, including POST popups. Pages of an isolated space keep everything in
+  place, so nothing leaves the space's session.
   Popups close with the window that opened them and do not count as app windows
   when closing the last one hides the app on macOS.
 

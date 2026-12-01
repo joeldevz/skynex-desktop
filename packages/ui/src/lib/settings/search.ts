@@ -48,6 +48,19 @@ export const shortcutSearchItemId = (actionId: string): string => `shortcuts.act
 
 const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
   {
+    id: 'browser.media',
+    page: 'browser',
+    titleKey: 'settings.browser.media.title',
+    keywords: ['camera', 'microphone', 'permissions'],
+  },
+  {
+    id: 'browser.profiles',
+    page: 'browser',
+    titleKey: 'contextPanel.browser.profile.title',
+    descriptionKey: 'contextPanel.browser.profile.description',
+    keywords: ['browser', 'profile', 'cookies'],
+  },
+  {
     id: 'general.product-analytics',
     page: 'general',
     titleKey: 'settings.productAnalytics.label',

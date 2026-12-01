@@ -99,6 +99,20 @@ describe('webview focus guard', () => {
     expect(document.activeElement).toBe(webview);
   });
 
+  test('controlled pages return user focus while an agent keyboard action can still hold it', async () => {
+    stageShown = true;
+    const Harness = () => { guardAgentAction = useWebviewFocusGuard(webview, { current: stage }, true); return null; };
+    await act(async () => root.render(<Harness />));
+    webview.focus();
+    expect(document.activeElement).toBe(composer);
+    await guardAgentAction(async (holdPageFocus) => {
+      holdPageFocus();
+      webview.focus();
+      expect(document.activeElement).toBe(webview);
+    });
+    expect(document.activeElement).toBe(composer);
+  });
+
   test('a visible page cannot take focus while the agent opens or captures it', async () => {
     stageShown = true;
     await guardAgentAction(async () => {

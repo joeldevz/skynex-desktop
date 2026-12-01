@@ -175,6 +175,14 @@ export const createBrowserControlRouter = ({
     /** Same signature as the broker; the control service does not know which path ran. */
     async request(action, parameters = {}, options = {}) {
       const providerId = await selectedProviderId();
+      if (action === 'browser.profiles.list' || action === 'browser.profiles.create'
+        || (providerId && action === 'browser.open' && parameters.profileId !== undefined)) {
+        if (!providerId) return broker.request(action, parameters, options);
+        throw new BrowserControlError(
+          'Explicit browser profiles are available only in the integrated desktop browser. Set the browser provider to builtin to use them. Nothing was changed.',
+          400,
+        );
+      }
       if (!providerId) {
         return broker.request(action, parameters, options);
       }

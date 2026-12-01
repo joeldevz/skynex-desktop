@@ -48,6 +48,7 @@ const deepActiveElement = (): HTMLElement | null => {
 export const useWebviewFocusGuard = (
   webview: WebviewElement | null,
   stageRef: React.RefObject<HTMLElement | null>,
+  blocked = false,
 ) => {
   const agentActionsRef = React.useRef(0);
   const agentFocusActionsRef = React.useRef(0);
@@ -66,6 +67,7 @@ export const useWebviewFocusGuard = (
 
   React.useEffect(() => {
     if (!webview) return;
+    if (blocked && document.activeElement === webview) giveFocusBack();
     // A page can take focus on its very first load, before any focus change
     // has been seen here, so start from what holds it now.
     if (document.activeElement !== webview) lastFocusedRef.current = deepActiveElement();
@@ -77,13 +79,13 @@ export const useWebviewFocusGuard = (
       const stage = stageRef.current;
       const agentDriving = agentActionsRef.current > agentFocusActionsRef.current
         || Date.now() < settleUntilRef.current;
-      if (stage && isStageShown(stage) && !agentDriving) return;
+      if (stage && isStageShown(stage) && !agentDriving && !blocked) return;
       if (agentFocusActionsRef.current > 0) return;
       giveFocusBack();
     };
     document.addEventListener('focusin', onFocusIn, true);
     return () => document.removeEventListener('focusin', onFocusIn, true);
-  }, [giveFocusBack, stageRef, webview]);
+  }, [blocked, giveFocusBack, stageRef, webview]);
 
   /**
    * Runs one agent action under the guard. A page the user was already in

@@ -48,6 +48,8 @@ describe('browser provider contract', () => {
     expect(BROWSER_CONTROL_ACTIONS).toContain('browser.close');
     expect(isBrowserControlAction('browser.snapshot')).toBe(true);
     expect(isBrowserControlAction('browser.close')).toBe(true);
+    expect(isBrowserControlAction('browser.profiles.list')).toBe(false);
+    expect(isBrowserControlAction('browser.profiles.create')).toBe(false);
     expect(isBrowserControlAction('projects.list')).toBe(false);
   });
 

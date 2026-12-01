@@ -6,6 +6,8 @@ import { keepCommandSubagentReports } from '@/lib/opencode/subagent-run';
 import { isOpencodeNotFound, opencodeClient } from '@/lib/opencode/client';
 
 import { ChatInput } from './ChatInput';
+import { BrowserAgentDock } from '@/components/browser/BrowserAgentControl';
+import { isElectronShell } from '@/lib/desktop';
 import { CHAT_INPUT_EDITOR_SELECTOR } from './composer/editor/dom';
 import {
     ChatColumnActionsContext,
@@ -1987,6 +1989,7 @@ export const ChatContainer: React.FC<ChatContainerProps> = ({
                             directory={effectiveSessionDirectory}
                             hidden={sessionPermissions.length > 0}
                         />
+                        {isElectronShell() ? <BrowserAgentDock sessionId={currentSessionId} hidden={sessionPermissions.length > 0 || sessionForms.length > 0} /> : null}
                         <ReadOnlyPromptBanner
                             text={spaceArchive
                                 ? t('spaces.archive.readOnlyBanner', { name: spaceArchive.name })

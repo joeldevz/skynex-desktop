@@ -6,7 +6,7 @@ declare module "bun:test" {
   type EachArgs<T> = T extends readonly unknown[] ? T : [T];
   export const test: {
     (name: string, fn: () => void | Promise<void>, timeoutMs?: number): void;
-    each<T>(cases: readonly T[]): (name: string, fn: (...args: EachArgs<T>) => void | Promise<void>) => void;
+    each<T>(cases: readonly T[]): (name: string, fn: (...args: EachArgs<T>) => void | Promise<void>, timeoutMs?: number) => void;
   };
   export interface ExpectResult {
     toEqual(expected: unknown): void;
@@ -20,6 +20,9 @@ declare module "bun:test" {
     toBeDefined(): void;
     toBeUndefined(): void;
     toMatchObject(expected: unknown): void;
+    resolves: {
+      toEqual<Expected>(expected: Expected): Promise<void>;
+    };
     rejects: {
       toThrow(expected?: string | RegExp | Error | (new (...args: never[]) => unknown)): Promise<void>;
       toBeInstanceOf(expected: new (...args: never[]) => object): Promise<void>;
@@ -37,6 +40,7 @@ declare module "bun:test" {
       toContain(expected: unknown): void;
       toBeNull(): void;
       toHaveProperty(path: string): void;
+      toHaveBeenCalled(): void;
     };
   }
   export const expect: {
@@ -52,13 +56,14 @@ declare module "bun:test" {
   // Tests that need to swap implementations at runtime cast through `Mock<T>`.
   export interface Mock<T extends (...args: never[]) => unknown> {
     (...args: Parameters<T>): ReturnType<T>;
+    mock: { calls: Parameters<T>[] };
     mockImplementation(fn: T): Mock<T>;
     mockReturnValue(value: ReturnType<T>): Mock<T>;
     mockReset(): Mock<T>;
   }
   export interface Spy<T extends (...args: never[]) => void> extends Mock<T> {
-    mock: { calls: Parameters<T>[] };
     mockImplementation(fn: T): Spy<T>;
+    mockReturnValue(value: ReturnType<T>): Spy<T>;
     mockImplementationOnce(fn: T): Spy<T>;
     mockResolvedValue(value: Awaited<ReturnType<T>>): Spy<T>;
     mockRejectedValue(value: Error): Spy<T>;

@@ -99,6 +99,10 @@ export const settingsDict = {
   "settings.view.home.cards.usage.title": "Використання",
   "settings.view.home.cards.usage.description": "Квота + видимість витрат",
   "settings.view.unavailable.title": "Недоступно",
+  "settings.browser.media.title": "Камера й мікрофон",
+  "settings.browser.media.blocked": "Skynex зберігає ці налаштування для цього профілю. У цій версії сайти не можуть використовувати жоден із пристроїв.",
+  "settings.browser.media.camera": "Дозволити запити доступу до камери",
+  "settings.browser.media.microphone": "Дозволити запити доступу до мікрофона",
   "settings.view.unavailable.description": "Ця сторінка налаштувань недоступна в цьому середовищі виконання.",
   "settings.view.badge.beta": "бета-версія",
 

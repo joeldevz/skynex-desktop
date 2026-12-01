@@ -19,6 +19,7 @@ import os from 'os';
 import path from 'path';
 
 import { assertPromptResponse } from '../opencode/prompt-response.js';
+import { GOAL_DECISION_GUIDANCE } from './create.js';
 import { GOAL_OBJECTIVE_CHAR_LIMIT, readObjective } from './objectives.js';
 import {
   buildJevAuditRequest,
@@ -117,6 +118,7 @@ const buildContinuationPrompt = (goal, maxAutoTurns) => {
     '- Completion audit: treat completion as unproven. Derive the concrete requirements from the objective and verify each one against current-state evidence before claiming completion. Treat uncertain or indirect evidence as not achieved.',
     '- Progress is evaluated independently after each turn. End every turn with a clear, factual statement of what is done, what was verified, and what remains — or, if you genuinely cannot proceed without the user, state the exact blocking condition.',
     '- Never present the work as finished or blocked merely because it is hard, slow, or uncertain.',
+    GOAL_DECISION_GUIDANCE,
   ].join('\n');
 };
 

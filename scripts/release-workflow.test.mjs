@@ -35,6 +35,8 @@ test('Skynex release uploads have write access while build-only jobs stay read-o
   assert.equal(desktopWorkflow.permissions.contents, 'read');
   assert.equal(desktopWorkflow.jobs['create-release'].if,
     "${{ github.repository == 'joeldevz/skynex-desktop' && github.ref == 'refs/heads/skynex' }}");
+  const draft = desktopWorkflow.jobs['create-release'].steps.find(({ id }) => id === 'create_release');
+  assert.equal(draft.with.target_commitish, '${{ github.sha }}');
   for (const [name, job] of Object.entries(desktopWorkflow.jobs)) {
     if (name !== 'create-release') assert.ok([job.needs].flat().includes('create-release'), name);
   }

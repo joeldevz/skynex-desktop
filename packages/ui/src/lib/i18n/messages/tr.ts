@@ -1,3 +1,4 @@
+import { browserAgentMessages } from './browser-agent.i18n';
 import { settingsDict } from './tr.settings';
 import { linearIssuePickerI18n } from './linear-issue-picker.i18n';
 import { referencePickerI18n } from './reference-picker.i18n';
@@ -40,6 +41,7 @@ import { sessionReferencesI18n } from './session-references.i18n';
 import { guestStatusViewI18n } from './guest-status-view.i18n';
 
 export const dict = {
+  ...browserAgentMessages('tr'),
   'chat.messageBody.tts.playbackFailed': 'Ses oynatılamadı. Ayarlar → Ses bölümünü ve sisteminizde yüklü konuşma seslerini kontrol edin.',
   'chat.messageBody.tts.listenSummary': 'Özeti dinle',
   'chat.messageBody.tts.preparing': 'Ses hazırlanıyor',
@@ -436,6 +438,8 @@ export const dict = {
   'sessions.scheduledTasks.dialog.actions.deleteAria': '{taskName} görevini sil',
   'sessions.scheduledTasks.dialog.loading': 'Görevler yükleniyor...',
   'sessions.scheduledTasks.dialog.empty.noTasks': 'Henüz zamanlanmış görev yok.',
+  'sessions.scheduledTasks.dialog.empty.description': 'Neyin çalışacağını ve ne zaman başlayacağını seçin.',
+  'sessions.scheduledTasks.dialog.actions.retry': 'Tekrar dene',
   'sessions.scheduledTasks.dialog.empty.selectProject': 'Zamanlanmış görevleri yönetmek için bir proje seçin.',
   'sessions.scheduledTasks.dialog.error.chooseProjectFirst': 'Önce bir proje seçin',
   'sessions.scheduledTasks.dialog.toast.loadFailed': 'Zamanlanmış görevler yüklenemedi',
@@ -495,6 +499,10 @@ export const dict = {
   'sessions.scheduledTasks.editor.title.edit': 'Zamanlanmış görevi düzenle',
   'sessions.scheduledTasks.editor.title.new': 'Yeni zamanlanmış görev',
   'sessions.scheduledTasks.editor.description': 'Yeni veya mevcut bir oturum için istem zamanlayın.',
+  'sessions.scheduledTasks.editor.section.action': 'Yapılacak iş',
+  'sessions.scheduledTasks.editor.section.schedule': 'Çalıştırma zamanı',
+  'sessions.scheduledTasks.editor.section.destination': 'Çalıştırma yeri',
+  'sessions.scheduledTasks.editor.section.advanced': 'Gelişmiş seçenekler',
   'sessions.scheduledTasks.editor.sessionMode': 'Oturum modu',
   'sessions.scheduledTasks.editor.newSession': 'Yeni oturum',
   'sessions.scheduledTasks.editor.existingSession': 'Mevcut oturum',
@@ -1459,6 +1467,16 @@ export const dict = {
   'contextPanel.browser.history.label': 'Son adresler',
   'contextPanel.browser.history.forget': 'Geçmişten kaldır',
   'contextPanel.browser.newTab': 'Yeni tarayıcı sekmesi',
+  'contextPanel.browser.profile.main': 'Ana profil',
+  'contextPanel.browser.profile.active': 'Tarayıcı profili: {name}',
+  'contextPanel.browser.profile.title': 'Tarayıcı profilleri',
+  'contextPanel.browser.profile.create': 'Profil oluştur',
+  'contextPanel.browser.profile.description': 'Her profilin kendi sekmeleri ve oturumları vardır.',
+  'contextPanel.browser.profile.name': 'Profil adı',
+  'contextPanel.browser.profile.invalid': 'Bu profil için başka bir ad seçin.',
+  'contextPanel.browser.profile.delete.title': 'Tarayıcı profilini sil',
+  'contextPanel.browser.profile.delete.description': '{name} silinsin mi? Sekmeleri, çerezleri ve site verileri kaybolacak.',
+  'contextPanel.browser.profile.delete.failed': 'Profil silinemedi. Tekrar deneyin.',
   'contextPanel.browser.empty': 'Web tarayıcısı',
   'contextPanel.browser.emptyHint': 'Web\'de gezinmeye başlamak için yukarıya bir adres gir',
   'contextPanel.browser.inspectUnavailable': 'Bu sayfa tarayıcı panelinden incelenemiyor.',

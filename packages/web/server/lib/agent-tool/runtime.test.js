@@ -177,6 +177,10 @@ describe('managed agent tool runtime', () => {
     const controlActions = tool.openchamber.input.properties.action.oneOf.map((entry) => entry.const);
     const webActions = tool.skynex_web.input.properties.action.oneOf.map((entry) => entry.const);
     expect(webActions).toContain('browser.open');
+    expect(webActions).toContain('browser.profiles.list');
+    expect(webActions).toContain('browser.profiles.create');
+    expect(webActions).not.toContain('browser.profiles.delete');
+    expect(tool.skynex_web.description).not.toContain('browser.profiles.delete');
     expect(webActions).toContain('browser.close');
     expect(webActions).toContain('browser.select');
     expect(tool.skynex_web.options.permission).toBe('openchamber_web');
@@ -186,7 +190,9 @@ describe('managed agent tool runtime', () => {
 
     // Turning one tool off has to remove its inputs too, not just its actions.
     expect(Object.keys(tool.skynex_web.input.properties.parameters.properties)).toContain('url');
-    for (const action of ['browser.wait', 'browser.inspect', 'browser.hover', 'browser.resize', 'browser.capture']) {
+    expect(Object.keys(tool.skynex_web.input.properties.parameters.properties)).toContain('name');
+    expect(tool.skynex_web.input.properties.parameters.properties.profileId).toMatchObject({ type: 'string' });
+    for (const action of ['browser.wait', 'browser.inspect', 'browser.hover', 'browser.resize']) {
       expect(tool.skynex_web.description).toContain(action);
     }
     expect(Object.keys(tool.skynex_web.input.properties.parameters.properties)).toContain('label');
@@ -194,7 +200,9 @@ describe('managed agent tool runtime', () => {
     const webParameters = tool.skynex_web.input.properties.parameters.properties;
     expect(webParameters.key.type).toBe('string');
     expect(webParameters.timeoutMs).toMatchObject({ type: 'integer', minimum: 100, maximum: 15000 });
-    expect(webParameters.fullPage.type).toBe('boolean');
+    expect(webActions).not.toContain('browser.capture');
+    expect(tool.skynex_web.description).not.toContain('browser.capture');
+    expect(webParameters).not.toHaveProperty('fullPage');
     expect(Object.keys(tool.openchamber.input.properties.parameters.properties)).not.toContain('url');
     expect(Object.keys(tool.openchamber.input.properties.parameters.properties)).toContain('sessionId');
     expect(Object.keys(tool.openchamber.input.properties.parameters.properties)).toContain('path');
@@ -991,6 +999,27 @@ describe('managed agent tool runtime', () => {
       else process.env.OPENCHAMBER_AGENT_TOOL_TOKEN = previousToken;
       await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
     }
+  });
+});
+
+describe('browser control request tool contract', () => {
+  it('exposes requestControl with reason and bounded timeout parameters and guidance', async () => {
+    const { runtime, dataDir } = await createRuntime();
+    await prepareManagedEnv(runtime, { includeControl: false, includeWeb: true });
+    const tool = (await loadTools(dataDir, 'browser-request-control')).skynex_web;
+    const action = tool.input.properties.action.oneOf.find((entry) => entry.const === 'browser.requestControl');
+    const parameters = tool.input.properties.parameters.properties;
+
+    expect(action).toBeDefined();
+    expect(action.description).toMatch(/sign-ins/i);
+    expect(action.description).toMatch(/verification codes/i);
+    expect(action.description).toMatch(/payments/i);
+    expect(action.description).toMatch(/publishing/i);
+    expect(action.description).toMatch(/deletions/i);
+    expect(action.description).toMatch(/third-party authorizations/i);
+    expect(action.description).toMatch(/waits?.*until the user returns control/i);
+    expect(parameters.reason).toMatchObject({ type: 'string' });
+    expect(parameters.timeoutSeconds).toMatchObject({ type: 'integer', minimum: 10, maximum: 110 });
   });
 });
 

@@ -3,6 +3,26 @@ const CLIPBOARD_READ_HOSTNAME = 'localhost';
 const CLIPBOARD_WRITE_PERMISSION = 'clipboard-sanitized-write';
 const CLIPBOARD_READ_PERMISSION = 'clipboard-read';
 
+/**
+ * Renderer-provided IDs select a guest; its attachment authorizes the caller.
+ */
+export const createBrowserPanelContentsResolver = ({ lookupContents, isPanelSession, attachmentOf }) => (rawId, sender) => {
+  const id = Number.isFinite(rawId) ? Math.trunc(rawId) : null;
+  if (id === null || id < 0) throw new Error('webContentsId is required');
+  const target = lookupContents(id);
+  if (!target || target.isDestroyed()) throw new Error('WebContents not found');
+  if (target.getType() !== 'webview' || !isPanelSession(target.session)) {
+    throw new Error('That view is not a browser panel page');
+  }
+  const attachment = attachmentOf(target);
+  if (!sender || attachment?.host !== sender) {
+    throw new Error('Browser panel attachment does not belong to this sender');
+  }
+  if (!attachment.session) throw new Error('Browser panel attachment has no authoritative session');
+  if (attachment.session !== target.session) throw new Error('Browser panel attachment session changed');
+  return target;
+};
+
 const isLocalhostHttpUrl = (url) => {
   try {
     const parsed = new URL(url);

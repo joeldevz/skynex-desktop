@@ -190,6 +190,20 @@ type LaunchAtLoginStatus = {
 };
 
 const productAnalyticsSettingsSchema = z.object({ enabled: z.boolean(), available: z.boolean() });
+const browserMediaSettingsSchema = z.object({ camera: z.boolean(), microphone: z.boolean() });
+export type BrowserMediaSettings = z.infer<typeof browserMediaSettingsSchema>;
+
+const invokeBrowserMediaSettings = async (command: string, profileId: string, settings?: BrowserMediaSettings): Promise<BrowserMediaSettings> => {
+  if (!canUseElectronDesktopIPC() || !isDesktopLocalOriginActive()) throw new Error('Desktop browser media settings unavailable');
+  const result = browserMediaSettingsSchema.parse(await invokeDesktop(command, { profileId, ...settings }));
+  if (!isDesktopLocalOriginActive()) throw new Error('Desktop runtime changed');
+  return result;
+};
+
+export const getDesktopBrowserMediaSettings = (profileId: string): Promise<BrowserMediaSettings> =>
+  invokeBrowserMediaSettings('desktop_get_browser_media_settings', profileId);
+export const setDesktopBrowserMediaSettings = (profileId: string, settings: BrowserMediaSettings): Promise<BrowserMediaSettings> =>
+  invokeBrowserMediaSettings('desktop_set_browser_media_settings', profileId, settings);
 export type ProductAnalyticsSettings = z.infer<typeof productAnalyticsSettingsSchema>;
 
 const invokeProductAnalyticsSettings = async (command: string, args?: { enabled: boolean }): Promise<ProductAnalyticsSettings> => {

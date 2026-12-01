@@ -27,6 +27,7 @@ export type SettingsPageSlug =
   | 'snippets'
   | 'notifications'
   | 'voice'
+  | 'browser'
   | 'tunnel'
   | 'isolated-spaces'
   | 'about'
@@ -43,6 +44,7 @@ export interface SettingsRuntimeContext {
   isVSCode: boolean;
   isWeb: boolean;
   isDesktop: boolean;
+  isLocalElectron?: boolean;
   isMobile: boolean;
   /** Whether this runtime has Jev routing, which needs the OpenChamber server. */
   routingAvailable: boolean;
@@ -228,6 +230,7 @@ export const SETTINGS_PAGE_METADATA: readonly SettingsPageMeta[] = [
 
   { slug: 'notifications', title: 'Notifications', group: 'general', kind: 'single', keywords: ['alerts', 'native', 'summary', 'summarization'], },
   { slug: 'voice', title: 'Voice', group: 'general', kind: 'single', keywords: ['tts', 'speech', 'voice'], isAvailable: (ctx) => !ctx.isVSCode },
+  { slug: 'browser', title: 'Browser', group: 'general', kind: 'single', keywords: ['browser', 'profiles'], isAvailable: (ctx) => ctx.isLocalElectron === true && !ctx.isMobile },
   { slug: 'tunnel', title: 'External Tunnel', group: 'projects', kind: 'single', keywords: ['tunnel', 'external', 'cloudflare', 'tailscale', 'qr', 'remote', 'mobile', 'share'], isAvailable: (ctx) => !ctx.isVSCode && !ctx.enterpriseMode },
   {
     slug: 'isolated-spaces',
@@ -346,6 +349,8 @@ export function getSettingsNavIcon(slug: SettingsPageSlug): IconName | null {
       return 'bar-chart-2';
     case 'voice':
       return 'mic';
+    case 'browser':
+      return 'global';
     case 'tunnel':
       return 'home-office';
     case 'isolated-spaces':

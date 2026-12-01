@@ -97,6 +97,10 @@ export const settingsDict = {
   'settings.view.home.cards.usage.title': '用量',
   'settings.view.home.cards.usage.description': '配額和花費可見性',
   'settings.view.unavailable.title': '無法使用',
+  'settings.browser.media.title': '相機和麥克風',
+  'settings.browser.media.blocked': 'Skynex 會為這個瀏覽器設定檔儲存這些偏好。網站在這個版本中無法使用這兩種裝置。',
+  'settings.browser.media.camera': '允許請求使用相機',
+  'settings.browser.media.microphone': '允許請求使用麥克風',
   'settings.view.unavailable.description': '此設定頁面在目前執行環境中無法使用。',
   'settings.view.badge.beta': 'beta',
 

@@ -665,17 +665,19 @@ describe('session goal progress check', () => {
     expect(calls.some((call) => call.method === 'POST')).toBe(false);
   });
 
-  it('keeps going while the report names work the agent still has to do', async () => {
+  it('continues independent work and carries the decision-note policy despite a partial block', async () => {
     quiet();
     const { calls } = v2OpenCode({ messages: [assistantRecord()] });
     const seam = wired({ openchamber: { goal: activeGoal() } });
-    const jev = { ask: vi.fn(async () => jevSays({ all_done: 0.9, remaining: 0.8 })) };
+    const jev = { ask: vi.fn(async () => jevSays({ remaining: 0.8, needs_user: 0.9 })) };
     const { runtime } = makeRuntime({ ...seam, jev, classifierEndpoint: async () => JEV_ENDPOINT });
 
     await runTick(runtime);
 
     expect(seam.persistSessionGoal.mock.calls.at(-1)[2]).toMatchObject({ status: 'active', turnsUsed: 1 });
-    expect(calls.some((call) => call.path.endsWith('/prompt') && call.method === 'POST')).toBe(true);
+    const prompt = calls.find((call) => call.path.endsWith('/prompt') && call.method === 'POST');
+    expect(prompt?.body.text).toContain('.skynex/goal-reviews/<goal-slug>/decisiones.md');
+    expect(prompt?.body.text).toContain('finish all independent authorized work first');
   });
 
   it('settles as blocked on the first turn that waits for the user, without a continuation', async () => {

@@ -61,7 +61,10 @@ export const OPENCHAMBER_SCHEDULE_ACTIONS = Object.freeze(
 );
 
 export const OPENCHAMBER_WEB_ACTION_DEFINITIONS = Object.freeze([
-  { action: 'browser.open', title: 'Open a page in the browser panel', description: 'Load url; without tabId into a new background tab, whose tabId the result returns for later actions. drivable false means display-only: no further actions there' },
+  { action: 'browser.profiles.list', title: 'List browser profiles', description: 'Integrated desktop only; returns ids and names without changing the selected profile' },
+  { action: 'browser.profiles.create', title: 'Create a browser profile', description: 'Integrated desktop only; requires name and leaves the selected profile unchanged' },
+  { action: 'browser.requestControl', title: 'Request user control', description: 'Ask for help with sign-ins, verification codes, payments, publishing, deletions and third-party authorizations; waits until the user returns control' },
+  { action: 'browser.open', title: 'Open a page in the browser panel', description: 'Load url; without tabId into a new background tab, whose tabId the result returns for later actions. Optional profileId is from browser.profiles.list. drivable false means display-only: no further actions there' },
   { action: 'browser.snapshot', title: 'Read the open page', description: 'url, title, visible text, interactive elements with selectors, logged errors, and open tabs with their ids and who opened each; selector reads one part' },
   { action: 'browser.click', title: 'Click on the open page', description: 'By selector, or text for a link or button label' },
   { action: 'browser.press', title: 'Press a key on the open page', description: 'key, optionally selector to focus first' },
@@ -73,7 +76,6 @@ export const OPENCHAMBER_WEB_ACTION_DEFINITIONS = Object.freeze([
   { action: 'browser.back', title: 'Go back in the browser panel', description: 'No parameters' },
   { action: 'browser.forward', title: 'Go forward in the browser panel', description: 'No parameters' },
   { action: 'browser.inspect', title: 'Read how an element renders', description: 'Computed styles of selector as rendered' },
-  { action: 'browser.capture', title: 'Save a screenshot of the page', description: 'Save the visible panel, selector, or fullPage as an image in the project; returns its path to cite in your answer' },
   { action: 'browser.resize', title: 'Change the page viewport', description: 'Lay the page out at viewport; fill uses the whole panel' },
   { action: 'browser.close', title: 'Close a browser tab', description: 'Close a tab this session opened; without tabId, its most recent one. Never a tab the user opened' },
 ]);

@@ -35,17 +35,41 @@
  * only a tab the calling session opened is passed to it; the user's tab and
  * another session's tab are refused, never closed.
  */
+import { z } from 'zod';
+import { agentTabControlError, beginAgentAction, browserTabControlKey, requestAgentTabHelp } from './agentControl';
 import { runtimeFetch } from '@/lib/runtime-fetch';
 import { subscribeOpenchamberEvents, type BrowserControlRequestContext } from '@/lib/openchamberEvents';
-import { normalizeContextPanelDirectoryKey } from '@/stores/useUIStore';
+import { normalizeContextPanelDirectoryKey, useUIStore } from '@/stores/useUIStore';
+import { MAIN_BROWSER_PROFILE_ID } from '@/components/browser/browserProfile';
+import { getRuntimeKey, subscribeRuntimeEndpointWillChange } from '@/lib/runtime-switch';
 import { canDriveBrowserPage } from './hostCapability';
+import { spaceIdOfDirectory } from '@/lib/spaces/space-route';
 
 type BrowserControlRequest = {
   readonly requestId: string;
+  readonly runtimeKey: string;
+  readonly signal: AbortSignal;
   readonly action: string;
   readonly parameters: Record<string, unknown>;
   readonly context: BrowserControlRequestContext;
 };
+
+/** Public profile metadata. Browser data, including cookies, stays in Electron. */
+type BrowserProfileSummary = { readonly id: string; readonly name: string };
+
+/** Only Main or canonical lowercase UUID v4 ids can select an explicit profile. */
+const browserProfileIdSchema = z.union([
+  z.literal('Main'),
+  z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/),
+]);
+
+const browserProfileSummarySchema = z.object({ id: browserProfileIdSchema, name: z.string().min(1) });
+
+/** A text request parameter; anything that is not a string reads as empty. */
+const textParameter = z.string().catch('');
+
+/** `timeoutSeconds` of `browser.requestControl`. */
+const requestControlTimeoutSchema = z.number().int().min(10).max(110);
 
 /** Where a tab belongs; fixed for the tab's lifetime. */
 type BrowserTabOwnership = {
@@ -62,7 +86,7 @@ type BrowserController = BrowserTabOwnership & {
   /** What the tab shows now, for the tab list in snapshots. */
   readonly describe: () => { title: string; url: string };
   /** Runs one action and resolves with its JSON-serializable result. */
-  readonly run: (action: string, parameters: Record<string, unknown>) => Promise<unknown>;
+  readonly run: (action: string, parameters: Record<string, unknown>, signal?: AbortSignal) => Promise<unknown>;
 };
 
 /** A browser tab whose page has not been loaded, registered by the panel. */
@@ -81,7 +105,13 @@ type RegisteredTab = BrowserController | SleepingBrowserTab;
  * session's project, and returns the tab's id, or null when this client has
  * nowhere to open one.
  */
-type BrowserOpener = (url: string, context: BrowserControlRequestContext) => string | null;
+type BrowserOpener = (url: string, context: BrowserControlRequestContext, profileId?: string) => string | null;
+
+/** Native profile operations exposed by the integrated desktop browser. */
+type BrowserProfileController = {
+  readonly list: () => Promise<readonly BrowserProfileSummary[]>;
+  readonly create: (name: string) => Promise<BrowserProfileSummary>;
+};
 
 /**
  * Closes a browser tab in the panel. Registered by the panel, because closing
@@ -94,11 +124,13 @@ type BrowserCloser = (directory: string, tabId: string) => boolean;
 type Caller = {
   readonly sessionId: string | null;
   readonly directory: string | null;
+  readonly runtimeKey: string;
 };
 
-const callerOf = (context: BrowserControlRequestContext): Caller => ({
+const callerOf = ({ context, runtimeKey }: BrowserControlRequest): Caller => ({
   sessionId: context.sessionId,
   directory: context.directory ? normalizeContextPanelDirectoryKey(context.directory) : null,
+  runtimeKey,
 });
 
 /**
@@ -131,6 +163,7 @@ let shownTabId: string | null = null;
 const lastTabBySession = new Map<string, string>();
 let opener: BrowserOpener | null = null;
 let closer: BrowserCloser | null = null;
+let profileController: BrowserProfileController | null = null;
 let unsubscribe: (() => void) | null = null;
 
 /**
@@ -147,16 +180,21 @@ let unsubscribe: (() => void) | null = null;
  * A refusal is the normal outcome for a client that lost the race, and so is a
  * failure to ask at all: acting without a grant is what this exists to prevent.
  */
-const claimRequest = async (requestId: string): Promise<boolean> => {
+const requestIsCurrent = ({ runtimeKey, signal }: BrowserControlRequest): boolean => (
+  !signal.aborted && getRuntimeKey() === runtimeKey
+);
+
+const claimRequest = async (request: BrowserControlRequest): Promise<boolean> => {
+  if (!requestIsCurrent(request)) return false;
   try {
     const response = await runtimeFetch('/api/browser-control/claim', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ requestId }),
+      body: JSON.stringify({ requestId: request.requestId }),
     });
     if (!response.ok) return false;
     const body = await response.json() as { granted?: boolean };
-    return body?.granted === true;
+    return body?.granted === true && requestIsCurrent(request);
   } catch {
     return false;
   }
@@ -198,15 +236,32 @@ const waitForTab = async (
   return controllers.get(tabId) ?? null;
 };
 
-const hasTab = (tabId: string): boolean => controllers.has(tabId) || sleepingTabs.has(tabId);
-
 const tabOf = (tabId: string): RegisteredTab | null => controllers.get(tabId) ?? sleepingTabs.get(tabId) ?? null;
+const controlKeyOf = (tab: RegisteredTab): string => browserTabControlKey(tab.directory, tab.tabId);
+
+const tabProfileError = (caller: Caller, tab: RegisteredTab): string | null => {
+  if (caller.runtimeKey === 'local' || !canDriveBrowserPage()) return null;
+  const saved = useUIStore.getState().contextPanelByDirectory[tab.directory]?.tabs.find(
+    (entry) => entry.mode === 'browser' && entry.id === tab.tabId,
+  );
+  if (!saved) return 'The selected browser tab is no longer available.';
+  return (saved.profileId ?? MAIN_BROWSER_PROFILE_ID) === MAIN_BROWSER_PROFILE_ID
+    ? null
+    : 'Named browser profiles require the local desktop runtime.';
+};
 
 /** Mounted views first, then sleeping tabs, each in registration order. */
 const registeredTabs = (): RegisteredTab[] => [
   ...controllers.values(),
-  ...[...sleepingTabs.values()].filter((tab) => !controllers.has(tab.tabId)),
+  ...[...sleepingTabs.values()].filter((tab) => !controllers.has(controlKeyOf(tab))),
 ];
+
+const namedTabKey = (id: string, caller: Caller): string | null => {
+  const directory = caller.directory ?? shownDirectory;
+  if (!directory) return null;
+  const key = browserTabControlKey(directory, id);
+  return tabOf(key) ? key : null;
+};
 
 /**
  * The tab an action that names none runs in, or null when the caller has
@@ -218,24 +273,24 @@ const defaultTabFor = (caller: Caller): string | null => {
   if (!caller.sessionId) {
     // Unknown caller: the tab the user is looking at, else the most recently
     // registered tab of the project on screen, views before sleeping tabs.
-    if (shown) return shown.tabId;
+    if (shown) return controlKeyOf(shown);
     const onScreen = registeredTabs().filter((tab) => tab.directory === shownDirectory);
-    const views = onScreen.filter((tab) => controllers.has(tab.tabId));
+    const views = onScreen.filter((tab) => controllers.has(controlKeyOf(tab)));
     const candidates = views.length > 0 ? views : onScreen;
-    return candidates.length > 0 ? candidates[candidates.length - 1].tabId : null;
+    return candidates.length > 0 ? controlKeyOf(candidates[candidates.length - 1]) : null;
   }
 
-  if (shown?.ownerSessionId === caller.sessionId) return shown.tabId;
+  if (shown?.ownerSessionId === caller.sessionId) return controlKeyOf(shown);
   const last = lastTabBySession.get(caller.sessionId);
   if (last && tabOf(last)?.ownerSessionId === caller.sessionId) return last;
   const owned = registeredTabs().filter((tab) => tab.ownerSessionId === caller.sessionId);
-  if (owned.length > 0) return owned[owned.length - 1].tabId;
+  if (owned.length > 0) return controlKeyOf(owned[owned.length - 1]);
 
   // No tab of its own: the user's tab on screen, when it is in this session's
   // project. "Look at what I have open" works; another session's page and
   // another project's page are left alone.
   if (shown && shown.ownerSessionId === null && (!caller.directory || shown.directory === caller.directory)) {
-    return shown.tabId;
+    return controlKeyOf(shown);
   }
   return null;
 };
@@ -258,19 +313,6 @@ const rememberTab = (caller: Caller, tabId: string): void => {
   }
 };
 
-/**
- * The view that runs an action in a tab, waking the tab first if it is asleep.
- * Waking loads a page, so this is called only once the request is claimed.
- */
-const viewForTab = async (tabId: string): Promise<BrowserController | null> => {
-  const mounted = controllers.get(tabId);
-  if (mounted) return mounted;
-  const sleeping = sleepingTabs.get(tabId);
-  if (!sleeping) return null;
-  sleeping.wake();
-  return waitForTab(tabId);
-};
-
 type TabOwner = 'you' | 'user' | 'another session';
 
 type ListedTab = { id: string; title: string; url: string; owner: TabOwner; active: boolean };
@@ -282,12 +324,11 @@ type ListedTab = { id: string; title: string; url: string; owner: TabOwner; acti
  * without `tabId` would use.
  */
 const listTabs = (caller: Caller): ListedTab[] => {
+  const directory = caller.directory ?? shownDirectory;
+  if (!directory) return [];
   const active = defaultTabFor(caller);
   return registeredTabs()
-    .filter((tab) => !caller.sessionId
-      || !caller.directory
-      || tab.ownerSessionId === caller.sessionId
-      || tab.directory === caller.directory)
+    .filter((tab) => tab.directory === directory && !tabProfileError(caller, tab))
     .map((tab) => {
       let described = { title: '', url: '' };
       try {
@@ -298,7 +339,7 @@ const listTabs = (caller: Caller): ListedTab[] => {
       const owner: TabOwner = tab.ownerSessionId === null
         ? 'user'
         : tab.ownerSessionId === caller.sessionId ? 'you' : 'another session';
-      return { id: tab.tabId, title: described.title, url: described.url, owner, active: tab.tabId === active };
+      return { id: tab.tabId, title: described.title, url: described.url, owner, active: controlKeyOf(tab) === active };
     });
 };
 
@@ -345,11 +386,12 @@ const noSessionCloseError = (): string => (
  * same per-client fact the event stream declared to the server; otherwise the
  * agent only learns a page is display-only when its next action fails.
  */
-const answer = (request: BrowserControlRequest, outcome: { ok: boolean; data?: unknown; error?: string }): Promise<void> => (
-  postResult(request.requestId, request.action === 'browser.open' && outcome.ok
+const answer = async (request: BrowserControlRequest, outcome: { ok: boolean; data?: unknown; error?: string }): Promise<void> => {
+  if (getRuntimeKey() !== request.runtimeKey) return;
+  await postResult(request.requestId, request.action === 'browser.open' && outcome.ok
     ? { ...outcome, data: Object.assign({}, outcome.data, { drivable: canDriveBrowserPage() }) }
-    : outcome)
-);
+    : outcome);
+};
 
 /**
  * Closes a tab this session opened. Closing is panel state, not a page action:
@@ -365,51 +407,57 @@ const handleCloseRequest = async (
   explicitTabId: string | null,
 ): Promise<void> => {
   if (!caller.sessionId) {
-    if (!await claimRequest(request.requestId)) return;
+    if (!await claimRequest(request)) return;
     await answer(request, { ok: false, error: noSessionCloseError() });
     return;
   }
 
-  const tabId = explicitTabId ?? ownedTabFor(caller);
+  const resolveTab = () => explicitTabId === null ? ownedTabFor(caller) : namedTabKey(explicitTabId, caller);
+  let tabId = resolveTab();
 
-  if (tabId === null) {
+  if (tabId === null && explicitTabId === null) {
     // No tab of this session's here. Another client may hold it, so that one
     // claims first; otherwise the agent hears why at once instead of waiting
     // out the timeout.
     await new Promise((resolve) => setTimeout(resolve, UNKNOWN_TAB_CLAIM_DELAY_MS));
-    if (!await claimRequest(request.requestId)) return;
+    if (!await claimRequest(request)) return;
     await answer(request, { ok: false, error: noOwnedTabError() });
     return;
   }
 
-  if (!hasTab(tabId)) {
+  if (!tabId || !tabOf(tabId)) {
     // Another client may have this tab: let it claim first, and answer
     // "no such tab" only if nobody did. A client with the panel mounted still
     // answers when the tab is gone, rather than waiting out the timeout.
     if (controllers.size === 0 && sleepingTabs.size === 0 && !closer) return;
     await new Promise((resolve) => setTimeout(resolve, UNKNOWN_TAB_CLAIM_DELAY_MS));
-    if (!hasTab(tabId)) {
-      if (!await claimRequest(request.requestId)) return;
-      await answer(request, { ok: false, error: unknownTabError(tabId) });
+    tabId = resolveTab();
+    if (!tabId || !tabOf(tabId)) {
+      if (!await claimRequest(request)) return;
+      await answer(request, { ok: false, error: unknownTabError(explicitTabId ?? '') });
       return;
     }
   }
 
+  if (!await claimRequest(request) || !requestIsCurrent(request)) return;
   const tab = tabOf(tabId);
   if (!tab || tab.ownerSessionId !== caller.sessionId) {
     // This client holds the tab and it is not the caller's to close.
-    if (!await claimRequest(request.requestId)) return;
-    await answer(request, { ok: false, error: notOwnedTabError(tabId) });
+    await answer(request, { ok: false, error: notOwnedTabError(tab?.tabId ?? explicitTabId ?? '') });
     return;
   }
 
-  if (!await claimRequest(request.requestId)) return;
-  const closed = closer ? closer(tab.directory, tabId) : false;
+  const controlError = tabProfileError(caller, tab) ?? agentTabControlError(tabId);
+  if (controlError) {
+    await answer(request, { ok: false, error: controlError });
+    return;
+  }
+  const closed = closer ? closer(tab.directory, tab.tabId) : false;
   if (!closed) {
     await answer(request, {
       ok: false,
       error: closer
-        ? `The browser tab ${tabId} could not be closed.`
+        ? `The browser tab ${tab.tabId} could not be closed.`
         : 'There is no browser here to close a tab in.',
     });
     return;
@@ -417,15 +465,42 @@ const handleCloseRequest = async (
   if (caller.sessionId && lastTabBySession.get(caller.sessionId) === tabId) {
     lastTabBySession.delete(caller.sessionId);
   }
-  await answer(request, { ok: true, data: { closed: true, tabId } });
+  await answer(request, { ok: true, data: { closed: true, tabId: tab.tabId } });
 };
 
+const requestControllers = new Map<string, AbortController>();
+
 const handleRequest = async (request: BrowserControlRequest): Promise<void> => {
+  if (request.action === 'browser.profiles.delete') {
+    // An older server may still send this action; never dispatch it to a page.
+    if (!await claimRequest(request)) return;
+    await answer(request, { ok: false, error: 'Browser profiles can only be deleted from the desktop interface.' });
+    return;
+  }
+  if (request.action === 'browser.profiles.list' || request.action === 'browser.profiles.create') {
+    await handleProfileRequest(request);
+    return;
+  }
   const isOpen = request.action === 'browser.open';
   const isClose = request.action === 'browser.close';
-  const caller = callerOf(request.context);
+  const caller = callerOf(request);
   const { tabId: rawTabId, ...parameters } = request.parameters;
   const tabId = rawTabId === undefined ? null : String(rawTabId);
+  const profileId = request.parameters.profileId;
+  const explicitProfileId = profileId === undefined
+    ? undefined
+    : browserProfileIdSchema.safeParse(profileId).data ?? null;
+
+  if (isOpen && (explicitProfileId === null || (explicitProfileId !== undefined && rawTabId !== undefined))) {
+    if (!await claimRequest(request)) return;
+    await answer(request, {
+      ok: false,
+      error: explicitProfileId === null
+        ? 'profileId must be Main or a canonical lowercase UUID v4 from browser.profiles.list'
+        : 'profileId cannot be combined with tabId; explicit profile opens create a background tab',
+    });
+    return;
+  }
 
   if (isClose) {
     await handleCloseRequest(request, caller, tabId);
@@ -433,20 +508,22 @@ const handleRequest = async (request: BrowserControlRequest): Promise<void> => {
   }
 
   if (tabId !== null) {
-    if (!hasTab(tabId)) {
+    let key = namedTabKey(tabId, caller);
+    if (!key) {
       // Another client may have this tab: let it claim first, and answer
       // "no such tab" only if nobody did, instead of leaving the agent to time out.
       if (controllers.size === 0 && sleepingTabs.size === 0 && !opener) return;
       await new Promise((resolve) => setTimeout(resolve, UNKNOWN_TAB_CLAIM_DELAY_MS));
-      if (hasTab(tabId)) {
-        await runOnTab(request, caller, tabId, parameters);
+      key = namedTabKey(tabId, caller);
+      if (key) {
+        await runOnTab(request, caller, key, parameters);
         return;
       }
-      if (!await claimRequest(request.requestId)) return;
+      if (!await claimRequest(request)) return;
       await answer(request, { ok: false, error: unknownTabError(tabId) });
       return;
     }
-    await runOnTab(request, caller, tabId, parameters);
+    await runOnTab(request, caller, key, parameters);
     return;
   }
 
@@ -457,7 +534,7 @@ const handleRequest = async (request: BrowserControlRequest): Promise<void> => {
     // instead of waiting out the timeout.
     if (!caller.sessionId) return;
     await new Promise((resolve) => setTimeout(resolve, UNKNOWN_TAB_CLAIM_DELAY_MS));
-    if (!await claimRequest(request.requestId)) return;
+    if (!await claimRequest(request)) return;
     await answer(request, { ok: false, error: noTabForSessionError(caller) });
     return;
   }
@@ -469,30 +546,35 @@ const handleRequest = async (request: BrowserControlRequest): Promise<void> => {
   }
 
   // Nothing below this line may touch a page without the server's grant.
-  if (!await claimRequest(request.requestId)) return;
+  if (!await claimRequest(request) || !requestIsCurrent(request)) return;
 
   try {
     // Opening a page without naming a tab makes a new background tab, so the
     // agent never replaces the page the user is on; the id comes back with
     // the answer and the agent keeps working in that tab.
-    const url = typeof request.parameters.url === 'string' ? request.parameters.url : '';
+    const url = textParameter.parse(request.parameters.url);
     if (isOpen && !url) {
       await answer(request, { ok: false, error: 'url is required' });
       return;
     }
-    const openedTabId = isOpen && opener ? opener(url, request.context) : null;
+    const openedTabId = isOpen && opener ? opener(url, request.context, explicitProfileId ?? undefined) : null;
+    if (isOpen && profileId !== undefined && !openedTabId) {
+      await answer(request, { ok: false, error: 'The requested browser profile could not be opened. Nothing was opened in another profile.' });
+      return;
+    }
     if (isOpen && !openedTabId && !targetTabId) {
       await answer(request, { ok: false, error: 'There is no browser here to open the page in.' });
       return;
     }
     if (openedTabId) {
+      const openedKey = browserTabControlKey(caller.directory ?? shownDirectory ?? '', openedTabId);
+      const opened = beginAgentAction(openedKey, caller.sessionId);
+      if (opened.ok) opened.finish();
       // The tab's view registers a moment later, so it is remembered here
       // rather than through its registration.
-      if (caller.sessionId) lastTabBySession.set(caller.sessionId, openedTabId);
+      if (caller.sessionId) lastTabBySession.set(caller.sessionId, openedKey);
 
-      const requestedViewport = typeof request.parameters.viewport === 'string'
-        ? request.parameters.viewport
-        : '';
+      const requestedViewport = textParameter.parse(request.parameters.viewport);
       if (!requestedViewport || requestedViewport === 'fill') {
         await answer(request, { ok: true, data: { url, opened: true, tabId: openedTabId } });
         return;
@@ -501,7 +583,7 @@ const handleRequest = async (request: BrowserControlRequest): Promise<void> => {
       // The tab was just created, so its view is a few frames away. Waiting for
       // it lets the layout the agent asked for be applied to the page it is
       // opening, rather than to the next call it has to make.
-      const attached = await waitForTab(openedTabId);
+      const attached = await waitForTab(openedKey);
       if (!attached) {
         // Still no view. Reporting a plain success here would leave the agent
         // believing a size it asked for was applied to a page nobody is showing.
@@ -518,7 +600,9 @@ const handleRequest = async (request: BrowserControlRequest): Promise<void> => {
         return;
       }
 
-      const resized = await attached.run('browser.resize', { viewport: requestedViewport });
+      const resizedResult = await runAction(attached, caller, 'browser.resize', { viewport: requestedViewport }, request.signal);
+      if (!resizedResult.ok) throw new Error(resizedResult.error);
+      const resized = resizedResult.data;
       const viewport = resized && typeof resized === 'object'
         ? (resized as { viewport?: unknown }).viewport ?? null
         : null;
@@ -529,15 +613,44 @@ const handleRequest = async (request: BrowserControlRequest): Promise<void> => {
       return;
     }
 
-    const view = await viewForTab(targetTabId!);
-    await answer(request, view
-      ? await runAction(view, caller, request.action, parameters)
-      : { ok: false, error: unloadableTabError(targetTabId!) });
+    await answer(request, await runOnResolvedTab(targetTabId!, caller, request.action, parameters, request.signal));
   } catch (error) {
     await answer(request, {
       ok: false,
       error: error instanceof Error ? error.message : String(error),
     });
+  }
+};
+
+const handleProfileRequest = async (request: BrowserControlRequest): Promise<void> => {
+  if (!profileController) {
+    if (!await claimRequest(request)) return;
+    await answer(request, { ok: false, error: 'Integrated browser profile management is unavailable in this client.' });
+    return;
+  }
+  if (!await claimRequest(request) || !requestIsCurrent(request)) return;
+  try {
+    if (spaceIdOfDirectory(request.context.directory)) throw new Error('Browser profiles are unavailable in isolated spaces.');
+    if (request.action === 'browser.profiles.list') {
+      const profiles = await profileController.list();
+      if (!z.array(browserProfileSummarySchema).safeParse(profiles).success) {
+        throw new Error('The integrated browser returned an invalid profile list.');
+      }
+      await answer(request, {
+        ok: true,
+        data: { profiles: profiles.map(({ id, name }) => ({ id, name })) },
+      });
+      return;
+    }
+    const name = textParameter.parse(request.parameters.name).trim();
+    if (!name || name.length > 80) throw new Error('name must be 1 to 80 characters');
+    const profile = await profileController.create(name);
+    if (!browserProfileSummarySchema.safeParse(profile).success || profile.id === 'Main') {
+      throw new Error('The integrated browser returned an invalid new profile.');
+    }
+    await answer(request, { ok: true, data: { profile: { id: profile.id, name: profile.name } } });
+  } catch (error) {
+    await answer(request, { ok: false, error: error instanceof Error ? error.message : String(error) });
   }
 };
 
@@ -548,12 +661,40 @@ const runOnTab = async (
   tabId: string,
   parameters: BrowserControlRequest['parameters'],
 ): Promise<void> => {
-  if (!await claimRequest(request.requestId)) return;
-  rememberTab(caller, tabId);
-  const view = await viewForTab(tabId);
-  await answer(request, view
-    ? await runAction(view, caller, request.action, parameters)
-    : { ok: false, error: unloadableTabError(tabId) });
+  if (!await claimRequest(request) || !requestIsCurrent(request)) return;
+  await answer(request, await runOnResolvedTab(tabId, caller, request.action, parameters, request.signal, true));
+};
+
+const runOnResolvedTab = async (
+  tabId: string,
+  caller: Caller,
+  action: string,
+  parameters: BrowserControlRequest['parameters'],
+  requestSignal: AbortSignal,
+  remember = false,
+): Promise<{ ok: boolean; data?: unknown; error?: string }> => {
+  const tab = tabOf(tabId);
+  if (!tab) return { ok: false, error: unloadableTabError(tabId) };
+  const controlError = tabProfileError(caller, tab) ?? agentTabControlError(tabId);
+  if (controlError) return { ok: false, error: controlError };
+  if (remember) rememberTab(caller, tabId);
+  if ('run' in tab) return runAction(tab, caller, action, parameters, requestSignal);
+  const active = beginAgentAction(tabId, caller.sessionId);
+  if (!active.ok) return { ok: false, error: active.error };
+  const signal = AbortSignal.any([active.signal, requestSignal]);
+  try {
+    signal.throwIfAborted();
+    tab.wake();
+    const view = await waitForTab(tabId);
+    signal.throwIfAborted();
+    if (!view) return { ok: false, error: unloadableTabError(tab.tabId) };
+    active.finish();
+    return await runAction(view, caller, action, parameters, requestSignal);
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : String(error) };
+  } finally {
+    active.finish();
+  }
 };
 
 const runAction = async (
@@ -561,33 +702,67 @@ const runAction = async (
   caller: Caller,
   action: string,
   parameters: BrowserControlRequest['parameters'],
+  requestSignal: AbortSignal,
 ): Promise<{ ok: boolean; data?: unknown; error?: string }> => {
+  if (requestSignal.aborted || getRuntimeKey() !== caller.runtimeKey) return { ok: false, error: 'Browser action was cancelled' };
+  const key = controlKeyOf(controller);
+  const controlError = tabProfileError(caller, controller) ?? agentTabControlError(key);
+  if (controlError) return { ok: false, error: controlError };
+  if (action === 'browser.requestControl') {
+    const reason = textParameter.parse(parameters.reason).trim();
+    if (!reason || reason.length > 160) return { ok: false, error: 'reason is required and must be at most 160 characters' };
+    const timeout = requestControlTimeoutSchema.safeParse(parameters.timeoutSeconds === undefined ? 100 : parameters.timeoutSeconds);
+    if (!timeout.success) return { ok: false, error: 'timeoutSeconds must be an integer from 10 to 110' };
+    return { ok: true, data: await requestAgentTabHelp(key, caller.sessionId, reason, { timeoutMs: timeout.data * 1000, signal: requestSignal }) };
+  }
+  const active = beginAgentAction(key, caller.sessionId);
+  if (!active.ok) return { ok: false, error: active.error };
+  const signal = AbortSignal.any([active.signal, requestSignal]);
   try {
-    const data = await controller.run(action, parameters);
+    signal.throwIfAborted();
+    const data = await controller.run(action, parameters, signal);
+    signal.throwIfAborted();
     if (action === 'browser.snapshot' && Object(data) === data) {
       return { ok: true, data: { ...Object(data), tabs: listTabs(caller) } };
     }
     return { ok: true, data };
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : String(error) };
+  } finally {
+    active.finish();
   }
 };
 
 const ensureSubscribed = (): void => {
   if (unsubscribe) return;
   unsubscribe = subscribeOpenchamberEvents((event) => {
+    if (event.type === 'browser-control-cancel') {
+      requestControllers.get(event.requestId)?.abort(new Error('Browser action was cancelled'));
+      return;
+    }
     if (event.type !== 'browser-control-request') return;
+    const controller = new AbortController();
+    const runtimeKey = getRuntimeKey();
+    const unsubscribeRuntime = subscribeRuntimeEndpointWillChange((detail) => {
+      if (detail.runtimeKey !== runtimeKey) controller.abort(new Error('Browser action was cancelled'));
+    });
+    requestControllers.set(event.requestId, controller);
     void handleRequest({
       requestId: event.requestId,
+      runtimeKey,
+      signal: controller.signal,
       action: event.action,
       parameters: event.parameters,
       context: event.context,
+    }).finally(() => {
+      unsubscribeRuntime();
+      if (requestControllers.get(event.requestId) === controller) requestControllers.delete(event.requestId);
     });
   });
 };
 
 const releaseIfIdle = (): void => {
-  if (controllers.size > 0 || sleepingTabs.size > 0 || opener || closer || !unsubscribe) return;
+  if (controllers.size > 0 || sleepingTabs.size > 0 || opener || closer || profileController || !unsubscribe) return;
   unsubscribe();
   unsubscribe = null;
 };
@@ -598,10 +773,11 @@ const releaseIfIdle = (): void => {
  * cannot detach the same tab's newer view.
  */
 export const registerBrowserController = (controller: BrowserController): (() => void) => {
-  controllers.set(controller.tabId, controller);
+  const key = controlKeyOf(controller);
+  controllers.set(key, controller);
   ensureSubscribed();
   return () => {
-    if (controllers.get(controller.tabId) === controller) controllers.delete(controller.tabId);
+    if (controllers.get(key) === controller) controllers.delete(key);
     releaseIfIdle();
   };
 };
@@ -611,10 +787,11 @@ export const registerBrowserController = (controller: BrowserController): (() =>
  * `registerBrowserController`.
  */
 export const registerSleepingBrowserTab = (tab: SleepingBrowserTab): (() => void) => {
-  sleepingTabs.set(tab.tabId, tab);
+  const key = controlKeyOf(tab);
+  sleepingTabs.set(key, tab);
   ensureSubscribed();
   return () => {
-    if (sleepingTabs.get(tab.tabId) === tab) sleepingTabs.delete(tab.tabId);
+    if (sleepingTabs.get(key) === tab) sleepingTabs.delete(key);
     releaseIfIdle();
   };
 };
@@ -626,7 +803,7 @@ export const registerSleepingBrowserTab = (tab: SleepingBrowserTab): (() => void
  */
 export const setShownBrowserTab = (directory: string, tabId: string | null): void => {
   shownDirectory = directory;
-  if (tabId) shownTabId = tabId;
+  if (tabId) shownTabId = browserTabControlKey(directory, tabId);
 };
 
 /** Registers the app-level fallback that can open a browser tab on demand. */
@@ -635,6 +812,16 @@ export const registerBrowserOpener = (open: BrowserOpener): (() => void) => {
   ensureSubscribed();
   return () => {
     if (opener === open) opener = null;
+    releaseIfIdle();
+  };
+};
+
+/** Registers profile list/create operations backed by Electron's local browser session. */
+export const registerBrowserProfileController = (controller: BrowserProfileController): (() => void) => {
+  profileController = controller;
+  ensureSubscribed();
+  return () => {
+    if (profileController === controller) profileController = null;
     releaseIfIdle();
   };
 };

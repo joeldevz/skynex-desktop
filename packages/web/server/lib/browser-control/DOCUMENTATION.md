@@ -66,9 +66,25 @@ itself; it can only ask and wait.
   earlier rule within the project on screen: the shown tab, else that
   project's newest tab. An action
   never switches the user to the tab it acts in. `browser.open` without `tabId`
-  never navigates an existing tab: the registered opener (`ContextPanel`,
-  `useUIStore.openAgentBrowserTab`) makes a new background tab in the calling
-  session's project, owned by that session, and the answer carries its `tabId`.
+   never navigates an existing tab: the registered opener (`ContextPanel`,
+   `useUIStore.openAgentBrowserTab`) makes a new background tab in the calling
+   session's project, owned by that session, and the answer carries its `tabId`.
+   `browser.open` may also name `profileId`, which the service validates as
+   `Main` or a canonical lowercase UUID v4 and passes only to the registered
+   opener; it cannot be combined with `tabId`. The opener must refuse an
+   unavailable id; the client never retries that request in the active profile.
+   `browser.profiles.list` and
+   `browser.profiles.create` use the registered profile controller and return
+   only `{ id, name }` metadata. Its exported UI contract is
+   `BrowserProfileController = { list: () => Promise<readonly BrowserProfileSummary[]>, create: (name: string) => Promise<BrowserProfileSummary> }`,
+   where `BrowserProfileSummary = { readonly id: string; readonly name: string }`;
+   the extended opener is
+   `BrowserOpener = (url: string, context: BrowserControlRequestContext, profileId?: string) => string | null`.
+   Registration uses `registerBrowserProfileController(controller)` and
+   `registerBrowserOpener(open)`, each returning an unregister function.
+   Profile creation and listing leave visible profile and tab selection alone.
+   Profile deletion is not routed through the broker. The client refuses older
+   deletion requests without dispatching them to a tab or opening a dialog.
   `browser.close` removes a tab the calling session opened. Closing is panel
   state rather than a page action, so the panel registers a closer the way it
   registers the opener; without `tabId` the session closes its own most recent
@@ -178,3 +194,6 @@ itself; it can only ask and wait.
 - Clipboard contents never cross this broker. A page writes directly to the host
   clipboard and native paste reads from it, so neither request nor result payloads
   contain the copied value.
+
+The broker broadcasts cancellation for a tracked request when its caller aborts or its timeout expires. A renderer uses the request id to stop its in-flight action.
+An already cancelled request is never published. If cancellation occurs during a successful publication, the broker broadcasts cancellation without leaving a claimable request.

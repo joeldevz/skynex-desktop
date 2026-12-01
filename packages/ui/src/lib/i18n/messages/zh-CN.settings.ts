@@ -99,6 +99,10 @@ export const settingsDict = {
   'settings.view.home.cards.usage.title': '用量',
   'settings.view.home.cards.usage.description': '配额和花费可见性',
   'settings.view.unavailable.title': '不可用',
+  'settings.browser.media.title': '摄像头和麦克风',
+  'settings.browser.media.blocked': 'Skynex 会为此浏览器配置保存这些偏好。网站在此版本中无法使用这两种设备。',
+  'settings.browser.media.camera': '允许请求使用摄像头',
+  'settings.browser.media.microphone': '允许请求使用麦克风',
   'settings.view.unavailable.description': '此设置页面在当前运行环境中不可用。',
   'settings.view.badge.beta': '测试版',
 

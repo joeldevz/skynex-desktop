@@ -23,6 +23,7 @@ let resolveMedia: (stream: MediaStream) => void;
 let resolveResume: () => void;
 let resumePending = false;
 
+// SAFETY: the hook under test only calls getTracks() and stop() on the granted stream.
 const stream = { getTracks: () => [{ stop: () => { tracksStopped += 1; } }] } as MediaStream;
 
 class FakeAudioContext {

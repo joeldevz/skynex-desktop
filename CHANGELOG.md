@@ -4313,6 +4313,24 @@
 - Added GitHub Actions release pipeline with macOS signing/notarization, npm publish, and release asset uploads.
 - Introduced OpenCode agent chat experience with section-based navigation, theming, and session persistence.
 
+## [0.1.14] - 2026-12-01
+
+### New
+
+- **Desktop browser profiles:** Keep sign-ins separate, reopen tabs in their original profile, and delete named profiles from Settings after confirming.
+- **Desktop browser permissions:** Camera and microphone start off. Enable them separately and let each profile remember your choices for individual sites.
+- **Desktop browser handover:** Take over a tab when the agent asks for help, then give it back without starting a new turn. Stop ends the turn that controls the tab.
+
+### Improvements
+
+- Chat: "Waiting for you" marks chats with unanswered questions, forms, permission requests, or requests for browser help.
+- Browser: Tabs opened by the agent stay in the background. Browser tabs use a generic icon.
+- Scheduled tasks: Collapse workspace groups and edit tasks in a simpler form.
+
+### Misc
+
+- Browser: Manual screenshots remain available. Agents cannot save browser screenshots in this release.
+
 ## [0.1.13] - 2026-11-28
 
 ### Misc
