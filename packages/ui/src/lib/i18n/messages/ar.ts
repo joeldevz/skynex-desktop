@@ -1,3 +1,4 @@
+import { browserAgentMessages } from './browser-agent.i18n';
 import { settingsDict } from './ar.settings';
 import { linearIssuePickerI18n } from './linear-issue-picker.i18n';
 import { referencePickerI18n } from './reference-picker.i18n';
@@ -40,6 +41,7 @@ import { sessionReferencesI18n } from './session-references.i18n';
 import { guestStatusViewI18n } from './guest-status-view.i18n';
 
 export const dict = {
+  ...browserAgentMessages('ar'),
   'chat.messageBody.tts.playbackFailed': 'تعذر تشغيل الصوت. تحقق من الإعدادات → الصوت والأصوات المثبتة على نظامك.',
   'chat.messageBody.tts.listenSummary': 'الاستماع إلى الملخص',
   'chat.messageBody.tts.preparing': 'جارٍ تجهيز الصوت',
@@ -1544,6 +1546,16 @@ export const dict = {
   'contextPanel.browser.history.label': 'العناوين الأخيرة',
   'contextPanel.browser.history.forget': 'إزالة من السجل',
   'contextPanel.browser.newTab': 'علامة تبويب متصفح جديدة',
+  'contextPanel.browser.profile.main': 'الرئيسي',
+  'contextPanel.browser.profile.active': 'ملف المتصفح: {name}',
+  'contextPanel.browser.profile.title': 'ملفات المتصفح',
+  'contextPanel.browser.profile.create': 'إنشاء ملف شخصي',
+  'contextPanel.browser.profile.description': 'لكل ملف شخصي علامات تبويب وجلسات تسجيل دخول خاصة به.',
+  'contextPanel.browser.profile.name': 'اسم الملف الشخصي',
+  'contextPanel.browser.profile.invalid': 'اختر اسمًا آخر لهذا الملف الشخصي.',
+  'contextPanel.browser.profile.delete.title': 'حذف ملف المتصفح الشخصي',
+  'contextPanel.browser.profile.delete.description': 'هل تريد حذف {name}؟ ستفقد علامات التبويب وملفات تعريف الارتباط وبيانات المواقع الخاصة به.',
+  'contextPanel.browser.profile.delete.failed': 'تعذر حذف الملف الشخصي. حاول مرة أخرى.',
   'contextPanel.browser.empty': 'متصفح الويب',
   'contextPanel.browser.emptyHint': 'أدخل عنوانًا في الأعلى لبدء تصفح الويب',
   'contextPanel.browser.inspectUnavailable': 'لا يمكن فحص هذه الصفحة من لوحة المتصفح.',

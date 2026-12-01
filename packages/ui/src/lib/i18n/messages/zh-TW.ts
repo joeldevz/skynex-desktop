@@ -1,3 +1,4 @@
+import { browserAgentMessages } from './browser-agent.i18n';
 import type { I18nKey } from './en';
 import { settingsDict } from './zh-TW.settings';
 import { linearIssuePickerI18n } from './linear-issue-picker.i18n';
@@ -41,6 +42,7 @@ import { sessionReferencesI18n } from './session-references.i18n';
 import { guestStatusViewI18n } from './guest-status-view.i18n';
 
 export const dict: Record<I18nKey, string> = {
+  ...browserAgentMessages('zh-TW'),
   'chat.messageBody.tts.playbackFailed': '語音播放失敗。請檢查設定 → 語音及系統中安裝的語音。',
   'chat.messageBody.tts.listenSummary': '聆聽摘要',
   'chat.messageBody.tts.preparing': '正在準備音訊',
@@ -1610,6 +1612,16 @@ export const dict: Record<I18nKey, string> = {
   'contextPanel.browser.history.label': '最近造訪的網址',
   'contextPanel.browser.history.forget': '從歷史紀錄中移除',
   'contextPanel.browser.newTab': '新增瀏覽器分頁',
+  'contextPanel.browser.profile.main': '主要設定檔',
+  'contextPanel.browser.profile.active': '瀏覽器設定檔：{name}',
+  'contextPanel.browser.profile.title': '瀏覽器設定檔',
+  'contextPanel.browser.profile.create': '建立設定檔',
+  'contextPanel.browser.profile.description': '每個設定檔都有自己的分頁及登入狀態。',
+  'contextPanel.browser.profile.name': '設定檔名稱',
+  'contextPanel.browser.profile.invalid': '請為此設定檔選擇其他名稱。',
+  'contextPanel.browser.profile.delete.title': '刪除瀏覽器設定檔',
+  'contextPanel.browser.profile.delete.description': '要刪除 {name} 嗎？其分頁、Cookie 和網站資料將會遺失。',
+  'contextPanel.browser.profile.delete.failed': '無法刪除設定檔，請重試。',
   'contextPanel.browser.empty': '網頁瀏覽器',
   'contextPanel.browser.emptyHint': '在上方輸入網址開始瀏覽',
   'contextPanel.browser.inspectUnavailable': '無法從瀏覽器面板檢查此頁面。',

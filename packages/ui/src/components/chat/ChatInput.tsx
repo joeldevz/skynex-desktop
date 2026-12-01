@@ -80,7 +80,7 @@ import { useGlobalBlockingRequestsStore } from '@/sync/global-blocking-requests'
 import { toast } from '@/components/ui';
 // useMessageStore removed — messages now come from sync system
 import { getSettingsSurface } from '@/lib/settings/surface';
-import { isVSCodeRuntime } from '@/lib/desktop';
+import { isElectronShell, isVSCodeRuntime } from '@/lib/desktop';
 import { useTabletLayout } from '@/lib/device';
 import { useHardwareKeyboard } from '@/lib/hardwareKeyboard';
 import { isCapacitorApp } from '@/lib/platform';
@@ -267,6 +267,7 @@ import { ComposerStatusStrip } from '@/components/chat/ComposerStatusStrip';
 import { useWorktreeBootstrapPending } from '@/hooks/useWorktreeBootstrapPending';
 import { FormDock } from '@/components/chat/FormDock';
 import { PermissionDock } from '@/components/chat/PermissionDock';
+import { BrowserAgentDock } from '@/components/browser/BrowserAgentControl';
 import { SessionGoalRow } from '@/components/chat/SessionGoalRow';
 import {
     createInputHistoryIdentity,
@@ -4959,6 +4960,12 @@ const ChatInputComponent: React.FC<ChatInputProps> = ({
                 directory={currentSessionDirectoryForSync ?? currentDirectory ?? undefined}
                 hidden={newSessionDraftOpen || isBtwActive || isBtwPanelVisible || hasPendingPermission}
             />
+            {isElectronShell() ? (
+                <BrowserAgentDock
+                    sessionId={currentSessionId}
+                    hidden={newSessionDraftOpen || isBtwActive || isBtwPanelVisible || hasPendingForm}
+                />
+            ) : null}
             {currentSessionId ? <BtwPanel parentSessionId={currentSessionId} panel={btwPanel} hidden={!isBtwPanelVisible} onExit={handleExitBtw} /> : null}
         </form>
 

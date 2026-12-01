@@ -1,3 +1,4 @@
+import { browserAgentMessages } from './browser-agent.i18n';
 import type { I18nKey } from './en';
 import { settingsDict } from './es.settings';
 import { linearIssuePickerI18n } from './linear-issue-picker.i18n';
@@ -41,6 +42,7 @@ import { sessionReferencesI18n } from './session-references.i18n';
 import { guestStatusViewI18n } from './guest-status-view.i18n';
 
 export const dict: Record<I18nKey, string> = {
+  ...browserAgentMessages('es'),
   'chat.messageBody.tts.playbackFailed': 'No se pudo reproducir la voz. Revisa Configuración → Voz y las voces instaladas en tu sistema.',
   'chat.messageBody.tts.listenSummary': 'Escuchar resumen',
   'chat.messageBody.tts.preparing': 'Preparando audio',
@@ -1582,6 +1584,16 @@ export const dict: Record<I18nKey, string> = {
   "contextPanel.browser.history.label": "Direcciones recientes",
   "contextPanel.browser.history.forget": "Quitar del historial",
   "contextPanel.browser.newTab": "Nueva pestaña del navegador",
+  "contextPanel.browser.profile.main": "Principal",
+  "contextPanel.browser.profile.active": "Perfil del navegador: {name}",
+  "contextPanel.browser.profile.title": "Perfiles del navegador",
+  "contextPanel.browser.profile.create": "Crear perfil",
+  "contextPanel.browser.profile.description": "Cada perfil tiene sus propias pestañas e inicios de sesión.",
+  "contextPanel.browser.profile.name": "Nombre del perfil",
+  "contextPanel.browser.profile.invalid": "Elige otro nombre para este perfil.",
+  "contextPanel.browser.profile.delete.title": "Eliminar perfil del navegador",
+  "contextPanel.browser.profile.delete.description": "¿Eliminar {name}? Se perderán sus pestañas, cookies y datos de sitios.",
+  "contextPanel.browser.profile.delete.failed": "No se pudo eliminar el perfil. Inténtalo de nuevo.",
   "contextPanel.browser.empty": "Navegador web",
   "contextPanel.browser.emptyHint": "Ingrese una dirección arriba para comenzar a navegar",
   "contextPanel.browser.inspectUnavailable": "Esta página no se puede inspeccionar desde el panel del navegador.",

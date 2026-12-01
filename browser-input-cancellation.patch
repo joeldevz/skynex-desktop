@@ -1,0 +1,53 @@
+--- a/packages/ui/src/components/browser/BrowserPane.tsx
++++ b/packages/ui/src/components/browser/BrowserPane.tsx
+@@ -657,9 +657,14 @@
+           const focused = pageStatusResultSchema.parse(await webview.executeJavaScript(buildFocusScript({ selector }), true));
+           if (!focused.ok) throw new Error(focused.error);
+         }
+         requireWebviewKeyboardFocus(webview);
++        signal?.throwIfAborted();
+         await invokeDesktopCommand('desktop_browser_dispatch_input', { webContentsId: webview.getWebContentsId(), kind: 'key', key });
++      } catch (error) {
++        // Losing focus during takeover can itself fail before key dispatch.
++        signal?.throwIfAborted();
++        throw error;
+       } finally {
+         releaseFocus();
+       }
+       // A key often submits or navigates; report the page it led to.
+@@ -708,20 +713,22 @@
+     let releasePageFocus = (): void => {};
+-    if (action === 'browser.click' || action === 'browser.type') {
+-      // With focus emulated the page behaves as focused, so its pickers stay
+-      // open and its clipboard works, while the user keeps typing in the app.
+-      // Without it (DevTools holds the debugger) the page takes real focus for
+-      // the script alone and gives it back before any load is waited out.
+-      const emulated = await invokeDesktopCommand<{ focused: boolean }>('desktop_browser_keep_page_focused', {
+-        webContentsId: webview.getWebContentsId(),
+-      }).then((reply) => reply.focused === true).catch(() => false);
+-      if (!emulated) {
+-        releasePageFocus = holdPageFocus();
+-        webview.focus({ preventScroll: true });
+-      }
+-    }
+     let result: unknown;
+     try {
++      if (action === 'browser.click' || action === 'browser.type') {
++        // With focus emulated the page behaves as focused, so its pickers stay
++        // open and its clipboard works, while the user keeps typing in the app.
++        // Without it (DevTools holds the debugger) the page takes real focus for
++        // the script alone and gives it back before any load is waited out.
++        const emulated = await invokeDesktopCommand<{ focused: boolean }>('desktop_browser_keep_page_focused', {
++          webContentsId: webview.getWebContentsId(),
++        }).then((reply) => reply.focused === true).catch(() => false);
++        signal?.throwIfAborted();
++        if (!emulated) {
++          releasePageFocus = holdPageFocus();
++          webview.focus({ preventScroll: true });
++        }
++      }
++      signal?.throwIfAborted();
+       result = await webview.executeJavaScript(script, true);
+     } finally {
+       releasePageFocus();
+     }

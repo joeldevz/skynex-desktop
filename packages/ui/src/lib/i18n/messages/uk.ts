@@ -1,3 +1,4 @@
+import { browserAgentMessages } from './browser-agent.i18n';
 import type { I18nKey } from './en';
 import { settingsDict } from './uk.settings';
 import { linearIssuePickerI18n } from './linear-issue-picker.i18n';
@@ -41,6 +42,7 @@ import { sessionReferencesI18n } from './session-references.i18n';
 import { guestStatusViewI18n } from './guest-status-view.i18n';
 
 export const dict: Record<I18nKey, string> = {
+  ...browserAgentMessages('uk'),
   'chat.messageBody.tts.playbackFailed': 'Не вдалося відтворити голос. Перевірте Налаштування → Голос і встановлені в системі голоси.',
   'chat.messageBody.tts.listenSummary': 'Прослухати підсумок',
   'chat.messageBody.tts.preparing': 'Підготовка аудіо',
@@ -1582,6 +1584,16 @@ export const dict: Record<I18nKey, string> = {
   "contextPanel.browser.history.label": "Нещодавні адреси",
   "contextPanel.browser.history.forget": "Прибрати з історії",
   "contextPanel.browser.newTab": "Нова вкладка браузера",
+  "contextPanel.browser.profile.main": "Основний",
+  "contextPanel.browser.profile.active": "Профіль браузера: {name}",
+  "contextPanel.browser.profile.title": "Профілі браузера",
+  "contextPanel.browser.profile.create": "Створити профіль",
+  "contextPanel.browser.profile.description": "Кожен профіль має власні вкладки та сеанси входу.",
+  "contextPanel.browser.profile.name": "Назва профілю",
+  "contextPanel.browser.profile.invalid": "Виберіть іншу назву для цього профілю.",
+  "contextPanel.browser.profile.delete.title": "Видалити профіль браузера",
+  "contextPanel.browser.profile.delete.description": "Видалити {name}? Його вкладки, файли cookie та дані сайтів буде втрачено.",
+  "contextPanel.browser.profile.delete.failed": "Не вдалося видалити профіль. Спробуйте ще раз.",
   "contextPanel.browser.empty": "Веб-браузер",
   "contextPanel.browser.emptyHint": "Введіть адресу вище, щоб почати перегляд",
   "contextPanel.browser.inspectUnavailable": "Цю сторінку неможливо інспектувати з панелі браузера.",

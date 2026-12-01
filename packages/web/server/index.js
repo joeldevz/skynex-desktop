@@ -1881,6 +1881,12 @@ const openChamberSessionService = createOpenChamberSessionService({
 const browserControlBroker = createBrowserControlBroker({
   createId: () => `browser-${crypto.randomUUID()}`,
   connectGraceMs: 5_000,
+  emitCancel: (requestId) => {
+    for (const client of uiOpenChamberEventClients) {
+      try { writeSseEvent(client, { type: 'openchamber:browser-control-cancel', properties: { requestId } }); }
+      catch { uiOpenChamberEventClients.delete(client); }
+    }
+  },
   emitRequest: (request) => {
     // Opening a page only needs a panel to open it in; everything else needs a
     // client that can actually drive one. Counting the right clients is what

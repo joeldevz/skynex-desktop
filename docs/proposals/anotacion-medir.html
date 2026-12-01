@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Propuesta: medir distancias al anotar una página</title>
+<style>
+  :root {
+    --bg: #f7f7f8; --card: #ffffff; --text: #1d1d22; --muted: #63636e; --line: #e3e3e8;
+    --accent: #8b3fd9; --accent-soft: rgba(139, 63, 217, .12); --measure: #db2777;
+    --page: #23232b; --page-el: #34343f; --page-text: #c9c9d2;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #131317; --card: #1c1c22; --text: #ececf1; --muted: #9b9ba8; --line: #2c2c35;
+      --accent: #c084fc; --accent-soft: rgba(192, 132, 252, .16); --measure: #f472b6; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 860px; margin: 0 auto; padding: 48px 20px 80px; }
+  h1 { font-size: 1.9rem; line-height: 1.2; margin: 0 0 12px; }
+  h2 { font-size: 1.25rem; margin: 48px 0 12px; }
+  h3 { font-size: 1rem; margin: 0 0 6px; }
+  p { margin: 0 0 12px; }
+  .lead { font-size: 1.08rem; color: var(--muted); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
+  .steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+  .step p { font-size: .9rem; color: var(--muted); margin: 10px 0 0; }
+  .num { display: inline-flex; width: 22px; height: 22px; border-radius: 50%; align-items: center; justify-content: center;
+    background: var(--accent-soft); color: var(--accent); font-size: .8rem; font-weight: 700; margin-inline-end: 6px; }
+  .page { position: relative; height: 190px; border-radius: 10px; background: var(--page); overflow: hidden; }
+  .tb { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); display: flex; gap: 2px; padding: 3px;
+    border-radius: 999px; background: rgba(48, 48, 58, .95); border: 1px solid rgba(255, 255, 255, .12); }
+  .tb span { font-size: .66rem; padding: 3px 8px; border-radius: 999px; color: #a6a6b2; }
+  .tb .on { background: rgba(192, 132, 252, .22); color: #d8b4fe; font-weight: 600; }
+  .el { position: absolute; border-radius: 4px; background: var(--page-el); }
+  .sel { outline: 1.5px solid #c084fc; background: rgba(192, 132, 252, .16); }
+  .hover { outline: 1.5px dashed #c084fc; }
+  .tag { position: absolute; font-size: .62rem; padding: 1px 5px; border-radius: 3px; background: #a855f7; color: #fff; white-space: nowrap; }
+  .vgap { position: absolute; border-left: 1.5px solid #f472b6; }
+  .hgap { position: absolute; border-top: 1.5px solid #f472b6; }
+  .gt { position: absolute; font-size: .64rem; padding: 1px 5px; border-radius: 3px; background: #f472b6; color: #fff; }
+  .pin { position: absolute; width: 16px; height: 16px; border-radius: 50%; background: #f472b6; color: #fff;
+    font-size: .6rem; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+  .bub { position: absolute; left: 16px; right: 16px; bottom: 10px; display: flex; align-items: center; gap: 6px;
+    padding: 5px 5px 5px 12px; border-radius: 18px; background: rgba(48, 48, 58, .95);
+    border: 1px solid rgba(255, 255, 255, .12); font-size: .68rem; color: var(--page-text); }
+  .bub i { flex: 1; font-style: normal; }
+  .dot { width: 20px; height: 20px; border-radius: 50%; background: #3d3d48; }
+  .dot.p { background: #a855f7; }
+  ul { margin: 0 0 12px; padding-inline-start: 20px; }
+  li { margin: 4px 0; }
+  code { font: .88em ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--accent-soft); padding: 1px 5px; border-radius: 4px; }
+  pre { font: .85rem/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--card); border: 1px solid var(--line);
+    border-radius: 10px; padding: 14px; overflow-x: auto; margin: 0 0 12px; }
+  table { width: 100%; border-collapse: collapse; font-size: .92rem; }
+  th, td { text-align: start; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  .muted { color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Medir distancias al anotar una página</h1>
+  <p class="lead">Cuando anotas una página en el navegador de Skynex, puedes señalar un elemento, una región o dibujar. Lo que no puedes hacer es decir con precisión "este hueco mide 24 píxeles y debería medir 16". Esta propuesta añade una cuarta herramienta, <strong>Medir</strong>, para eso.</p>
+
+  <h2>Qué problema resuelve</h2>
+  <p>Hoy escribes "sube un poco el botón" o "hay demasiado espacio aquí", y el agente tiene que adivinar cuánto es "un poco". Con una medida en la captura, el agente sabe qué dos elementos miras, cuánto los separa ahora y cuánto quieres que los separe.</p>
+
+  <h2>Cómo funciona</h2>
+  <p>Primero mides y después comentas. La burbuja de comentario aparece cuando ya hay al menos una medida fijada, igual que hoy aparece cuando marcas algo.</p>
+
+  <div class="steps">
+    <div class="card step">
+      <h3><span class="num">1</span>Pasas el ratón</h3>
+      <div class="page">
+        <div class="tb"><span>Elemento</span><span>Región</span><span>Dibujar</span><span class="on">Medir</span></div>
+        <div class="el hover" style="left:40px;top:58px;width:140px;height:28px"></div>
+        <div class="tag" style="left:40px;top:40px">h2 · 140 × 28</div>
+        <div class="el" style="left:40px;top:112px;width:90px;height:30px"></div>
+      </div>
+      <p>Ves el nombre y el tamaño del elemento que tienes debajo. Todavía no se fija nada.</p>
+    </div>
+    <div class="card step">
+      <h3><span class="num">2</span>Clic en uno y luego en otro</h3>
+      <div class="page">
+        <div class="tb"><span>Elemento</span><span>Región</span><span>Dibujar</span><span class="on">Medir</span></div>
+        <div class="el sel" style="left:40px;top:58px;width:140px;height:28px"></div>
+        <div class="el hover" style="left:40px;top:110px;width:90px;height:30px"></div>
+        <div class="vgap" style="left:84px;top:86px;height:24px"></div>
+        <div class="gt" style="left:90px;top:90px">24px</div>
+      </div>
+      <p>El primer clic elige el origen. Mientras mueves el ratón ves la distancia en directo. El segundo clic la fija.</p>
+    </div>
+    <div class="card step">
+      <h3><span class="num">3</span>Comentas sobre la medida</h3>
+      <div class="page">
+        <div class="tb"><span>Elemento</span><span>Región</span><span>Dibujar</span><span class="on">Medir</span></div>
+        <div class="el" style="left:40px;top:46px;width:140px;height:28px;outline:1.5px solid #c084fc"></div>
+        <div class="el" style="left:40px;top:98px;width:90px;height:30px;outline:1.5px solid #c084fc"></div>
+        <div class="vgap" style="left:84px;top:74px;height:24px"></div>
+        <div class="pin" style="left:91px;top:78px">1</div>
+        <div class="bub"><i>La 1 debería ser 16px…</i><span class="dot"></span><span class="dot p"></span></div>
+      </div>
+      <p>Cada medida lleva un número. Puedes escribir o dictar un comentario que se refiera a "1", "2"… y seguir midiendo antes de adjuntar.</p>
+    </div>
+  </div>
+
+  <h2>Qué se mide en cada caso</h2>
+  <div class="card">
+    <table>
+      <thead><tr><th>Lo que señalas</th><th>Lo que ves</th></tr></thead>
+      <tbody>
+        <tr><td>Un elemento, sin hacer clic</td><td>Su ancho y su alto.</td></tr>
+        <tr><td>Dos elementos, uno encima del otro</td><td>La distancia vertical entre sus bordes más cercanos.</td></tr>
+        <tr><td>Dos elementos, uno al lado del otro</td><td>La distancia horizontal entre sus bordes más cercanos.</td></tr>
+        <tr><td>Dos elementos en diagonal</td><td>Las dos distancias, horizontal y vertical.</td></tr>
+        <tr><td>Un elemento dentro de otro, por ejemplo un botón dentro de una tarjeta</td><td>Los cuatro márgenes interiores, de cada borde del hijo al borde del padre.</td></tr>
+      </tbody>
+    </table>
+    <p class="muted" style="margin:12px 0 0">Los valores son píxeles CSS redondeados, los mismos que escribirías en el código. No cambian con el zoom del panel.</p>
+  </div>
+
+  <h2>Teclado y correcciones</h2>
+  <ul>
+    <li><strong>M</strong> activa la herramienta Medir.</li>
+    <li><strong>Esc</strong> con el origen elegido y sin destino suelta el origen. Esc sin ninguna medida a medias sale de la anotación, como ahora.</li>
+    <li>Clic sobre el número de una medida la borra.</li>
+    <li>Puedes combinar Medir con las demás herramientas en la misma anotación, por ejemplo marcar un elemento y añadir una medida.</li>
+  </ul>
+
+  <h2>Qué recibe el agente al pulsar Adjuntar</h2>
+  <p>Lo mismo que hoy, más las medidas:</p>
+  <ul>
+    <li>La captura de la página con las líneas y los números dibujados.</li>
+    <li>Una línea de texto por medida, con los dos elementos y la distancia.</li>
+    <li>Tu comentario, escrito o dictado.</li>
+  </ul>
+  <pre>1: h2.title → button.submit, vertical 24px
+2: button.submit dentro de div.card, izquierda 12px, derecha 12px, arriba 8px, abajo 20px
+Comentario: La 1 debería ser 16px y el botón debería tener el mismo margen arriba y abajo.</pre>
+  <p>Adjuntar deja todo en el borrador del chat. No se envía nada hasta que tú lo envíes.</p>
+
+  <h2>Lo que la primera versión no hace</h2>
+  <ul>
+    <li>No mide entre dos puntos libres de la pantalla, solo entre elementos.</li>
+    <li>No se ajusta a una cuadrícula ni sugiere valores.</li>
+    <li>No cambia estilos en la página. Solo mide.</li>
+  </ul>
+
+</main>
+</body>
+</html>

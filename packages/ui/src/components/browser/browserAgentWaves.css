@@ -1,0 +1,65 @@
+.browser-agent-waves {
+  --wave-color: var(--primary-base);
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.browser-agent-waves-warning { --wave-color: var(--status-warning); }
+
+/*
+ * Each band paints only its own edge. Its mask fades everything it holds, base
+ * light and moving lobe alike, to transparent toward the pane center and toward
+ * both ends of its length, so no box boundary ever shows as a line and the
+ * corners blend where bands overlap. Bands are drawn for the start/top edge in
+ * local coordinates and mirrored for the opposite edge, so the mask mirrors too.
+ */
+.browser-agent-wave-edge {
+  position: absolute;
+  overflow: hidden;
+  pointer-events: none;
+  mask-composite: intersect;
+}
+
+.browser-agent-wave-start, .browser-agent-wave-end {
+  inset-block: 0;
+  width: clamp(72px, 20%, 170px);
+  background-image: linear-gradient(to right, color-mix(in srgb, var(--wave-color) 26%, transparent), transparent);
+  mask-image:
+    linear-gradient(to right, #000, rgb(0 0 0 / 0.5) 40%, rgb(0 0 0 / 0.14) 72%, transparent),
+    linear-gradient(to bottom, rgb(0 0 0 / 0.35), #000 12%, #000 88%, rgb(0 0 0 / 0.35));
+}
+.browser-agent-wave-start { inset-inline-start: 0; }
+.browser-agent-wave-end { inset-inline-end: 0; transform: scaleX(-1); }
+
+.browser-agent-wave-top, .browser-agent-wave-bottom {
+  inset-inline: 0;
+  height: clamp(40px, 11%, 96px);
+  background-image: linear-gradient(to bottom, color-mix(in srgb, var(--wave-color) 16%, transparent), transparent);
+  mask-image:
+    linear-gradient(to bottom, #000, rgb(0 0 0 / 0.45) 40%, rgb(0 0 0 / 0.12) 72%, transparent),
+    linear-gradient(to right, transparent, #000 22%, #000 78%, transparent);
+}
+.browser-agent-wave-top { top: 0; }
+.browser-agent-wave-bottom { bottom: 0; transform: scaleY(-1); }
+
+/*
+ * The lobe is moved only by a transform animation. Its gradient reaches
+ * transparent inside the strip, and the band mask softens whatever remains.
+ */
+.browser-agent-wave-strip {
+  position: absolute;
+  inset: 0;
+}
+
+.browser-agent-wave-start .browser-agent-wave-strip, .browser-agent-wave-end .browser-agent-wave-strip {
+  background-image: radial-gradient(ellipse 100% 38% at 0 50%, color-mix(in srgb, var(--wave-color) 72%, transparent), color-mix(in srgb, var(--wave-color) 34%, transparent) 40%, color-mix(in srgb, var(--wave-color) 10%, transparent) 72%, transparent);
+}
+
+.browser-agent-wave-top .browser-agent-wave-strip, .browser-agent-wave-bottom .browser-agent-wave-strip {
+  background-image: radial-gradient(ellipse 34% 100% at 50% 0, color-mix(in srgb, var(--wave-color) 48%, transparent), color-mix(in srgb, var(--wave-color) 20%, transparent) 40%, color-mix(in srgb, var(--wave-color) 6%, transparent) 72%, transparent);
+}
+
+[dir='rtl'] .browser-agent-wave-start { transform: scaleX(-1); }
+[dir='rtl'] .browser-agent-wave-end { transform: none; }

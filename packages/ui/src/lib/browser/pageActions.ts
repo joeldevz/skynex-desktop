@@ -333,7 +333,7 @@ export const buildClickScript = ({ selector, text }: { selector?: string; text?:
     while (clicked && !clicked.contains(hit)) clicked = clicked.parentElement;
   }
   fire(clicked || up, Mouse, 'click', {});
-  return { ok: true, clicked: cssPath(target), label: label(target), url: String(location.href) };
+  return { ok: true, clicked: cssPath(target), label: label(target), url: String(location.href), x: x, y: y };
 `);
 
 export const buildTypeScript = ({ selector, value, submit }: { selector: string; value: string; submit: boolean }): string => wrap(`
@@ -370,7 +370,8 @@ export const buildTypeScript = ({ selector, value, submit }: { selector: string;
     var form = target.form;
     if (form && typeof form.requestSubmit === 'function') form.requestSubmit();
   }
-  return { ok: true, selector: cssPath(target), url: String(location.href) };
+  var rect = target.getBoundingClientRect();
+  return { ok: true, selector: cssPath(target), url: String(location.href), x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
 `);
 
 export const buildSelectScript = ({ selector, label: optionLabel, value }: { selector: string; label?: string; value?: string }): string => {

@@ -57,7 +57,7 @@ type SortableTabsStripProps = {
   onReorder?: (activeId: string, overId: string) => void;
   onDoubleClickTab?: (id: string) => void;
   layoutMode?: 'scrollable' | 'fit';
-  variant?: 'default' | 'active-pill' | 'animated';
+  variant?: 'default' | 'accent' | 'active-pill' | 'animated';
   activePillInsetClassName?: string;
   activePillButtonClassName?: string;
   /** Active-pill height on desktop: `toolbar` is 28px like the toolbar
@@ -176,11 +176,11 @@ export const SortableTabsStrip: React.FC<SortableTabsStripProps> = ({
   const [overflow, setOverflow] = React.useState<{ start: boolean; end: boolean }>({ start: false, end: false });
   const itemIDs = React.useMemo(() => items.map((item) => item.id), [items]);
   const isScrollable = layoutMode === 'scrollable';
-  const isDefaultVariant = variant === 'default';
+  const isAccentVariant = variant === 'accent';
   const isActivePillVariant = variant === 'active-pill';
   const isAnimatedVariant = variant === 'animated';
   const usesActivePillIndicator = isActivePillVariant || isAnimatedVariant;
-  const useUnderlineIndicator = isDefaultVariant;
+  const useUnderlineIndicator = variant === 'default';
   const usesIndicator = usesActivePillIndicator || useUnderlineIndicator;
   const useIntrinsicPillSizing = isActivePillVariant && isScrollable;
   const showPillTrackBackground = usesActivePillIndicator;
@@ -596,7 +596,9 @@ export const SortableTabsStrip: React.FC<SortableTabsStripProps> = ({
                   usesActivePillIndicator
                     ? 'relative z-10 bg-transparent'
                     : isActive
-                      ? 'relative z-10 bg-transparent text-foreground'
+                      ? cn('relative z-10 bg-transparent', isAccentVariant
+                        ? 'text-[var(--primary-text)] before:pointer-events-none before:absolute before:inset-x-0.5 before:inset-y-1.5 before:rounded-md before:border before:border-current'
+                        : 'text-foreground')
                       : 'relative z-10 bg-transparent text-muted-foreground hover:text-foreground'
                 )}
               >
@@ -683,7 +685,7 @@ export const SortableTabsStrip: React.FC<SortableTabsStripProps> = ({
                         <span
                           className={cn(
                             'relative flex h-4 w-4 shrink-0 items-center justify-center transition-colors duration-200 ease-out',
-                            isActive ? 'text-[var(--primary-base)]' : 'text-muted-foreground'
+                            isActive ? (isAccentVariant ? 'text-current' : 'text-[var(--primary-base)]') : 'text-muted-foreground'
                           )}
                         >
                           <span className={cn('flex items-center justify-center transition-opacity', closeReplacesIcon && (alwaysShowCloseControls ? 'opacity-0' : 'group-hover:opacity-0'))}>{item.icon}</span>

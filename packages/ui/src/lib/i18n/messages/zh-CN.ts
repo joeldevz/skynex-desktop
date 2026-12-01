@@ -1,3 +1,4 @@
+import { browserAgentMessages } from './browser-agent.i18n';
 import type { I18nKey } from './en';
 import { settingsDict } from './zh-CN.settings';
 import { linearIssuePickerI18n } from './linear-issue-picker.i18n';
@@ -41,6 +42,7 @@ import { sessionReferencesI18n } from './session-references.i18n';
 import { guestStatusViewI18n } from './guest-status-view.i18n';
 
 export const dict: Record<I18nKey, string> = {
+  ...browserAgentMessages('zh-CN'),
   'chat.messageBody.tts.playbackFailed': '语音播放失败。请检查设置 → 语音以及系统中安装的语音。',
   'chat.messageBody.tts.listenSummary': '收听摘要',
   'chat.messageBody.tts.preparing': '正在准备音频',
@@ -1591,6 +1593,16 @@ export const dict: Record<I18nKey, string> = {
   'contextPanel.browser.history.label': '最近访问的地址',
   'contextPanel.browser.history.forget': '从历史记录中移除',
   'contextPanel.browser.newTab': '新建浏览器标签页',
+  'contextPanel.browser.profile.main': '主配置',
+  'contextPanel.browser.profile.active': '浏览器配置：{name}',
+  'contextPanel.browser.profile.title': '浏览器配置',
+  'contextPanel.browser.profile.create': '创建配置',
+  'contextPanel.browser.profile.description': '每个配置都有自己的标签页和登录状态。',
+  'contextPanel.browser.profile.name': '配置名称',
+  'contextPanel.browser.profile.invalid': '请为此配置换一个名称。',
+  'contextPanel.browser.profile.delete.title': '删除浏览器配置',
+  'contextPanel.browser.profile.delete.description': '删除 {name}？其标签页、Cookie 和网站数据将会丢失。',
+  'contextPanel.browser.profile.delete.failed': '无法删除配置。请重试。',
   'contextPanel.browser.empty': '网页浏览器',
   'contextPanel.browser.emptyHint': '在上方输入网址开始浏览',
   'contextPanel.browser.inspectUnavailable': '无法从浏览器面板检查此页面。',

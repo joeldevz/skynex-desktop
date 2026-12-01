@@ -1,3 +1,21 @@
+export const BROWSER_MEDIA_LABEL_DICTIONARIES = {
+  en: { audio: 'Microphone', video: 'Camera', allow: 'Allow', deny: 'Deny' },
+  ar: { audio: 'الميكروفون', video: 'الكاميرا', allow: 'السماح', deny: 'الرفض' },
+  de: { audio: 'Mikrofon', video: 'Kamera', allow: 'Zulassen', deny: 'Ablehnen' },
+  es: { audio: 'Micrófono', video: 'Cámara', allow: 'Permitir', deny: 'Denegar' },
+  fr: { audio: 'Microphone', video: 'Caméra', allow: 'Autoriser', deny: 'Refuser' },
+  he: { audio: 'מיקרופון', video: 'מצלמה', allow: 'אפשר', deny: 'דחה' },
+  ja: { audio: 'マイク', video: 'カメラ', allow: '許可', deny: '拒否' },
+  ko: { audio: '마이크', video: '카메라', allow: '허용', deny: '거부' },
+  nl: { audio: 'Microfoon', video: 'Camera', allow: 'Toestaan', deny: 'Weigeren' },
+  pl: { audio: 'Mikrofon', video: 'Kamera', allow: 'Zezwól', deny: 'Odmów' },
+  'pt-BR': { audio: 'Microfone', video: 'Câmera', allow: 'Permitir', deny: 'Negar' },
+  tr: { audio: 'Mikrofon', video: 'Kamera', allow: 'İzin ver', deny: 'Reddet' },
+  uk: { audio: 'Мікрофон', video: 'Камера', allow: 'Дозволити', deny: 'Відхилити' },
+  'zh-CN': { audio: '麦克风', video: '摄像头', allow: '允许', deny: '拒绝' },
+  'zh-TW': { audio: '麥克風', video: '攝影機', allow: '允許', deny: '拒絕' },
+};
+
 export const MENU_LOCALE_DICTIONARIES = {
   en: {
     'app.name': 'Skynex',

@@ -5,6 +5,10 @@ import { firstPartyIntegrationsI18n } from './first-party-integrations.i18n';
 import { thirdPartyIntegrationI18n } from './third-party-integrations.i18n';
 import { extensionCatalogI18n } from './extension-catalog.i18n';
 export const settingsDict = {
+  "settings.productAnalytics.section": "产品分析",
+  "settings.productAnalytics.label": "分享产品分析数据",
+  "settings.productAnalytics.disclosure": "配置使用分析后，应用打开、创建对话、已接受的提示词以及功能打开和使用事件会发送至 PostHog EU。每条事件都包含随机安装 ID、Skynex 版本和操作系统类型。不会发送对话内容或代码。",
+  "settings.productAnalytics.inactive": "由于缺少配置或企业策略阻止，当前未启用。您的选择会保存以供将来使用。",
   'settings.sourceControl.ssh.title': 'SSH 密钥',
   'settings.sourceControl.ssh.load': '显示密钥',
   'settings.sourceControl.ssh.discover': '在 ~/.ssh 中查找密钥',
@@ -95,6 +99,10 @@ export const settingsDict = {
   'settings.view.home.cards.usage.title': '用量',
   'settings.view.home.cards.usage.description': '配额和花费可见性',
   'settings.view.unavailable.title': '不可用',
+  'settings.browser.media.title': '摄像头和麦克风',
+  'settings.browser.media.blocked': 'Skynex 会为此浏览器配置保存这些偏好。网站在此版本中无法使用这两种设备。',
+  'settings.browser.media.camera': '允许请求使用摄像头',
+  'settings.browser.media.microphone': '允许请求使用麦克风',
   'settings.view.unavailable.description': '此设置页面在当前运行环境中不可用。',
   'settings.view.badge.beta': '测试版',
 

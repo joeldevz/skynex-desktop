@@ -25,6 +25,12 @@ import { useGlobalBlockingRequestsStore } from '@/sync/global-blocking-requests'
 import { getRuntimeKey } from '@/lib/runtime-switch';
 import { toast } from '@/components/ui';
 import { SessionActivityDuration } from '@/components/session/SessionActivityDuration';
+import { getAgentControlSnapshot, subscribeAgentTabControl } from '@/lib/browser/agentControl';
+
+/** Sessions whose integrated-browser work waits on the user; renderer-local, desktop only. */
+const useBrowserAttentionIds = (): ReadonlySet<string> => {
+  return React.useSyncExternalStore(subscribeAgentTabControl, getAgentControlSnapshot, getAgentControlSnapshot).attention;
+};
 
 const HELIX_DOTS = Array.from({ length: 25 }, (_, index) => {
   const column = index % 5;
@@ -100,21 +106,27 @@ const splitIds = (joined: string) => new Set(joined ? joined.split('\n') : []);
 /**
  * Which group each open session belongs in. A pinned session stays pinned
  * whatever it does; the others follow the same state the row's indicator
- * shows: a permission request or an unread reply waits for the user, an open
- * turn is working, anything else is paused.
+ * shows: a permission request, a question or a page awaiting an answer, a
+ * browser step Skynex asked the user for, or an unread reply waits for the user, an open turn is working, anything else is
+ * paused.
  */
 function useSessionGroups(sessions: readonly OpenSessionReference[]): (session: OpenSessionReference) => SessionGroup {
   const ids = React.useMemo(() => sessions.filter((session) => !session.pinned).map((session) => session.sessionId), [sessions]);
-  const permissionIds = splitIds(useGlobalBlockingRequestsStore((state) => joinIds(ids.filter((id) => (state.bySession.get(id)?.permissions.length ?? 0) > 0))));
+  const blockedIds = splitIds(useGlobalBlockingRequestsStore((state) => joinIds(ids.filter((id) => {
+    // Anything the agent is blocked on until the user answers.
+    const pending = state.bySession.get(id);
+    return (pending?.permissions.length ?? 0) + (pending?.forms.length ?? 0) + (pending?.pages.length ?? 0) > 0;
+  }))));
   const unreadIds = splitIds(useGlobalSessionsStore((state) => joinIds(ids.filter((id) => isSessionUnread(state.entityById.get(id))))));
   const activeIds = splitIds(useGlobalSessionStatusStore((state) => joinIds(ids.filter((id) => state.activeSessionIds.has(id) || hasActiveSubagent(id, state.activeSessionIds)))));
   const workflowIds = splitIds(useWorkflowActivityStore((state) => joinIds(ids.filter((id) => state.runningSessionIds.has(id)))));
   const shellIds = splitIds(useBackgroundShellsStore((state) => joinIds(ids.filter((id) => state.sessionIds.has(id)))));
+  const browserIds = useBrowserAttentionIds();
   return (session) => {
     if (session.pinned) return 'pinned';
     const id = session.sessionId;
     const working = activeIds.has(id) || workflowIds.has(id) || shellIds.has(id);
-    if (permissionIds.has(id) || (unreadIds.has(id) && !working)) return 'waiting';
+    if (blockedIds.has(id) || browserIds.has(id) || (unreadIds.has(id) && !working)) return 'waiting';
     return working ? 'working' : 'paused';
   };
 }
@@ -142,6 +154,11 @@ function OpenSessionRow({ session, selected, pending, onSelect, onClose, onPin }
   const [menuOpen, setMenuOpen] = useState(false);
   const unread = useSessionUnread(session.sessionId);
   const permissionRequired = useGlobalBlockingRequestsStore((state) => (state.bySession.get(session.sessionId)?.permissions.length ?? 0) > 0);
+  const questionPending = useGlobalBlockingRequestsStore((state) => {
+    const pending = state.bySession.get(session.sessionId);
+    return (pending?.forms.length ?? 0) + (pending?.pages.length ?? 0) > 0;
+  });
+  const browserAttention = useBrowserAttentionIds().has(session.sessionId);
   const turnActivity = useSessionTurnActivity(session.sessionId);
   const sortable = useSortable({ id: session.sessionId });
   const liveTitle = useGlobalSessionsStore((state) => state.entityById.get(session.sessionId)?.title);
@@ -153,7 +170,7 @@ function OpenSessionRow({ session, selected, pending, onSelect, onClose, onPin }
       <Button ref={sortable.setActivatorNodeRef} {...sortable.attributes} {...sortable.listeners} variant="ghost" aria-label={title} aria-pressed={selected} className={`h-auto w-full min-w-0 flex-col items-stretch gap-0.5 py-2 text-start whitespace-normal touch-pan-y hover:bg-transparent [@media(pointer:coarse)]:min-h-12 pe-2 ${onPin ? 'group-hover:pe-16 group-focus-within:pe-16 [@media(pointer:coarse)]:pe-24' : 'group-hover:pe-9 group-focus-within:pe-9 [@media(pointer:coarse)]:pe-14'}`} onClick={() => onSelect(session.sessionId)}>
         <span className="flex min-w-0 items-center gap-2">
           <span dir="auto" className="oc-ui-start-align min-w-0 flex-1 truncate font-normal" title={title}>{title}</span>
-          <span className="inline-flex shrink-0 items-center gap-1.5">{permissionRequired ? <span className="inline-flex size-3.5 items-center justify-center" role="img" aria-label={t('sessions.sidebar.session.status.permissionRequired')} title={t('sessions.sidebar.session.status.permissionRequired')}><Icon name="shield-keyhole" className="size-3.5 text-[var(--status-warning-text)]" /></span> : unread && !turnActivity ? <span role="img" aria-label={t('sessions.sidebar.session.status.unread')} title={t('sessions.sidebar.session.status.unread')} className="size-2 rounded-full bg-status-info" /> : <OpenSessionActivity id={session.sessionId} />}{turnActivity === 'running' && <SessionActivityDuration sessionId={session.sessionId} running className="typography-meta" />}</span>
+          <span className="inline-flex shrink-0 items-center gap-1.5">{permissionRequired ? <span className="inline-flex size-3.5 items-center justify-center" role="img" aria-label={t('sessions.sidebar.session.status.permissionRequired')} title={t('sessions.sidebar.session.status.permissionRequired')}><Icon name="shield-keyhole" className="size-3.5 text-[var(--status-warning-text)]" /></span> : questionPending ? <span className="inline-flex size-3.5 items-center justify-center" role="img" aria-label={t('sessions.sidebar.session.status.questionPending')} title={t('sessions.sidebar.session.status.questionPending')}><Icon name="question" className="size-3.5 text-[var(--status-warning-text)]" /></span> : browserAttention ? <span className="inline-flex size-3.5 items-center justify-center" role="img" aria-label={t('browser.agent.waiting')} title={t('browser.agent.waiting')}><Icon name="global" className="size-3.5 text-[var(--status-warning-text)]" /></span> : unread && !turnActivity ? <span role="img" aria-label={t('sessions.sidebar.session.status.unread')} title={t('sessions.sidebar.session.status.unread')} className="size-2 rounded-full bg-status-info" /> : <OpenSessionActivity id={session.sessionId} />}{turnActivity === 'running' && <SessionActivityDuration sessionId={session.sessionId} running className="typography-meta" />}</span>
         </span>
         {workspaceName && <span dir="auto" className="oc-ui-start-align truncate typography-meta font-normal text-muted-foreground" title={workspaceName}>{formatWorkspaceLabel(workspaceName)}</span>}
       </Button>

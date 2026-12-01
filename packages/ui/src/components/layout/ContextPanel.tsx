@@ -5,6 +5,10 @@ import { DiffViewIcon } from '@/components/icons/DiffIcon';
 import { Button } from '@/components/ui/button';
 import { ContextMenuItem, ContextMenuSeparator } from '@/components/ui/context-menu';
 import { SortableTabsStrip } from '@/components/ui/sortable-tabs-strip';
+import { browserTabControlKey, getAgentTabControl, subscribeAgentTabControl } from '@/lib/browser/agentControl';
+import { useWaitingBlink } from '@/hooks/useDurationTicker';
+import { BrowserProfilePicker } from '@/components/browser/BrowserProfilePicker';
+import { MAIN_BROWSER_PROFILE_ID } from '@/components/browser/browserProfile';
 import { PullRequestView } from '@/components/views/PullRequestView';
 import { TrackerItemView } from '@/components/views/TrackerItemView';
 import { trackerTargetOfUrl } from '@/components/sourceBoard/openTrackerItem';
@@ -26,8 +30,12 @@ import { useRepositoryReferenceProvider } from '@/components/references/referenc
 import { useGuestSurfaces } from '@/hooks/useGuestSurfaces';
 import { cn } from '@/lib/utils';
 import { useI18n } from '@/lib/i18n';
-import { useBrowserFaviconStore } from '@/stores/useBrowserFaviconStore';
-import { clampContextEditorTreeWidth, isTrackerBranchTab, useUIStore, type ContextPanelMode } from '@/stores/useUIStore';
+import { clampContextEditorTreeWidth, isTrackerBranchTab, normalizeContextPanelDirectoryKey, selectBrowserProfileTabs, useUIStore, type ContextPanelMode } from '@/stores/useUIStore';
+import { isElectronShell } from '@/lib/desktop';
+import { deleteDesktopBrowserProfile } from '@/lib/browser/deleteDesktopBrowserProfile';
+import { spaceIdOfDirectory } from '@/lib/spaces/space-route';
+import { useDraftSpaceTarget } from '@/lib/spaces/useDraftSpaceTarget';
+import { getRuntimeKey } from '@/lib/runtime-switch';
 import { useGitStatus } from '@/stores/useGitStore';
 import { useChildStoreManager } from '@/sync/sync-context';
 import { useSessionTurnActivity } from '@/sync/global-session-status';
@@ -65,25 +73,6 @@ const CONTEXT_CHAT_MIN_WIDTH = 320;
 const RESIZE_FOLLOW_INTERVAL_MS = 100;
 const CONTEXT_TAB_LABEL_MAX_CHARS = 24;
 type TranslateFn = ReturnType<typeof useI18n>['t'];
-
-const normalizeDirectoryKey = (value: string): string => {
-  if (!value) return '';
-
-  const raw = value.replace(/\\/g, '/');
-  const hadUncPrefix = raw.startsWith('//');
-  let normalized = raw.replace(/\/+$/g, '');
-  normalized = normalized.replace(/\/+/g, '/');
-
-  if (hadUncPrefix && !normalized.startsWith('//')) {
-    normalized = `/${normalized}`;
-  }
-
-  if (normalized === '') {
-    return raw.startsWith('/') ? '/' : '';
-  }
-
-  return normalized;
-};
 
 const clampWidth = (width: number, maxWidth: number): number => {
   if (!Number.isFinite(width)) {
@@ -223,9 +212,16 @@ const TrackerTabIcon: React.FC<{ url: string | null }> = ({ url }) => {
   return <Icon name={name} className="h-3.5 w-3.5" />;
 };
 
+const BrowserAgentMarker: React.FC<{ tabId: string }> = ({ tabId }) => {
+  const state = React.useSyncExternalStore(subscribeAgentTabControl, () => getAgentTabControl(tabId), () => null);
+  const visible = state?.mode === 'agent' || state?.mode === 'help';
+  const blink = useWaitingBlink(visible);
+  if (!visible) return null;
+  return <span aria-hidden="true" className={cn('size-1.5 shrink-0 rounded-full', state.mode === 'help' ? 'bg-[var(--status-warning)]' : 'bg-[var(--primary-base)]', blink)} />;
+};
+
 const getTabIcon = (
   tab: { mode: ContextPanelMode; targetPath: string | null; dedupeKey?: string },
-  faviconByOrigin: Record<string, string> = {},
 ): React.ReactNode | undefined => {
   if (tab.mode === 'file') {
     return tab.targetPath
@@ -277,24 +273,10 @@ const getTabIcon = (
   }
 
   if (tab.mode === 'browser') {
-    const icon = browserFaviconFor(tab.targetPath ?? '', faviconByOrigin);
-    // The page's own icon when it has reported one; the placeholder otherwise,
-    // including in runtimes where a page never can.
-    return icon
-      ? <img src={icon} alt="" aria-hidden="true" className="h-3.5 w-3.5 rounded-[3px] object-contain" />
-      : <Icon name="global" className="h-3.5 w-3.5" />;
+    return <Icon name="global" className="h-3.5 w-3.5" />;
   }
 
   return undefined;
-};
-
-
-const browserFaviconFor = (url: string, faviconByOrigin: Record<string, string>): string => {
-  try {
-    return faviconByOrigin[new URL(url).origin] ?? '';
-  } catch {
-    return '';
-  }
 };
 
 // Titles come from every live directory because a chat tab may show a
@@ -414,7 +396,7 @@ export const ContextPanel: React.FC<{ zone?: ContextZone }> = ({ zone = 'right' 
     (key, params) => t(changeRequestCopy(key, changeRequestTerm), params),
     [changeRequestTerm, t],
   );
-  const directoryKey = React.useMemo(() => normalizeDirectoryKey(effectiveDirectory), [effectiveDirectory]);
+  const directoryKey = React.useMemo(() => normalizeContextPanelDirectoryKey(effectiveDirectory), [effectiveDirectory]);
 
   const panelState = useUIStore((state) => (directoryKey ? state.contextPanelByDirectory[directoryKey] : undefined));
   const placement = useUIStore((state) => state.contextSurfaceZones);
@@ -433,7 +415,17 @@ export const ContextPanel: React.FC<{ zone?: ContextZone }> = ({ zone = 'right' 
   const toggleContextEditor = useUIStore((state) => state.toggleContextEditor);
   const fileTreeSide = useUIStore((state) => state.fileTreeSide);
   const openNewContextBrowserTab = useUIStore((state) => state.openNewContextBrowserTab);
-  const faviconByOrigin = useBrowserFaviconStore((state) => state.byOrigin);
+  const browserProfiles = useUIStore((state) => state.browserProfiles);
+  const draftSpace = useDraftSpaceTarget();
+  const showBrowserProfiles = isElectronShell() && getRuntimeKey() === 'local' && !draftSpace && !spaceIdOfDirectory(directoryKey);
+  const selectProfile = (id: string) => {
+    if (!directoryKey) return;
+    const state = useUIStore.getState();
+    state.setActiveBrowserProfile(id);
+    const { activeTabId } = selectBrowserProfileTabs(useUIStore.getState(), directoryKey, id);
+    if (activeTabId) state.setActiveContextPanelTab(directoryKey, activeTabId);
+    else openNewContextBrowserTab(directoryKey, id);
+  };
   const [headerSlotEl, setHeaderSlotEl] = React.useState<HTMLDivElement | null>(null);
   const registerHeaderSlot = React.useCallback((element: HTMLDivElement | null) => {
     setHeaderSlotEl(element);
@@ -775,6 +767,10 @@ export const ContextPanel: React.FC<{ zone?: ContextZone }> = ({ zone = 'right' 
   const activeModeTabs = React.useMemo(() => {
     if (!activeTab) return [];
     const modeTabs = tabs.filter((tab) => tab.mode === activeTab.mode);
+    if (activeTab.mode === 'browser') {
+      const profileId = activeTab.profileId ?? MAIN_BROWSER_PROFILE_ID;
+      return modeTabs.filter((tab) => (tab.profileId ?? MAIN_BROWSER_PROFILE_ID) === profileId);
+    }
     // The Tracker's branch tab always comes first.
     return activeTab.mode === 'pr'
       ? [...modeTabs.filter(isTrackerBranchTab), ...modeTabs.filter((tab) => !isTrackerBranchTab(tab))]
@@ -796,14 +792,14 @@ export const ContextPanel: React.FC<{ zone?: ContextZone }> = ({ zone = 'right' 
         id: tab.id,
         label,
         labelFolder: tab.mode === 'file' ? fileFolders.get(tabPathLabel) : undefined,
-        icon: getTabIcon(tab, faviconByOrigin),
+        icon: tab.mode === 'browser' ? <><BrowserAgentMarker tabId={browserTabControlKey(directoryKey, tab.id)} />{getTabIcon(tab)}</> : getTabIcon(tab),
         title: tabPathLabel ? `${rawLabel}: ${tabPathLabel}` : rawLabel,
         closeLabel: t('contextPanel.tab.closeTabAria', { label }),
         closable: !branchTab,
         preview: tab.preview,
       };
     });
-  }, [activeModeTabs, effectiveDirectory, faviconByOrigin, sessionTitleById, t, tabT, trackerBranch]);
+  }, [activeModeTabs, directoryKey, effectiveDirectory, sessionTitleById, t, tabT, trackerBranch]);
 
   const activeNonChatContent = activeTab?.mode === 'context'
         ? <ContextPanelHeaderSlotProvider value={headerSlotEl}><ContextPanelContent /></ContextPanelHeaderSlotProvider>
@@ -971,14 +967,14 @@ export const ContextPanel: React.FC<{ zone?: ContextZone }> = ({ zone = 'right' 
             if (directoryKey) pinContextPanelTab(directoryKey, tabID);
           }}
           layoutMode="scrollable"
-          variant="default"
+          variant={activeTab?.mode === 'browser' ? 'accent' : 'default'}
           tabContextMenu={renderTabContextMenu}
           onTabDragOut={handleTabDragOut}
         />
       ) : (
         <>
         <div className="flex min-w-0 flex-1 items-center gap-1.5 px-3 group-has-[[data-context-panel-toolbar]]/panel-header:hidden">
-          {activeTab ? getTabIcon(activeTab, faviconByOrigin) : null}
+          {activeTab ? getTabIcon(activeTab) : null}
           <span className="truncate typography-ui-label text-foreground">
             {activeTab ? getModeLabel(activeTab.mode, tabT) : null}
           </span>
@@ -1003,6 +999,24 @@ export const ContextPanel: React.FC<{ zone?: ContextZone }> = ({ zone = 'right' 
           >
             <Icon name="add" className="h-3.5 w-3.5" />
           </Button>
+        ) : null}
+        {activeTab?.mode === 'browser' && showBrowserProfiles ? (
+          <BrowserProfilePicker
+            profiles={browserProfiles}
+            activeId={activeTab.profileId ?? MAIN_BROWSER_PROFILE_ID}
+            onSelect={selectProfile}
+            onDelete={async (id) => {
+              const wasActive = useUIStore.getState().activeBrowserProfileId === id;
+              await deleteDesktopBrowserProfile(id);
+              if (wasActive && useUIStore.getState().activeBrowserProfileId === MAIN_BROWSER_PROFILE_ID) selectProfile(MAIN_BROWSER_PROFILE_ID);
+            }}
+            onCreate={(name) => {
+              const profile = useUIStore.getState().createBrowserProfile(name);
+              if (!profile) return false;
+              selectProfile(profile.id);
+              return true;
+            }}
+          />
         ) : null}
         {/* Each icon toggles the column on its side: the editor and the tree
             swap sides with the file tree side setting, the icons stay put. */}

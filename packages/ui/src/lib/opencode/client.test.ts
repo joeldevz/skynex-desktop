@@ -188,11 +188,14 @@ describe("request fidelity", () => {
     const pendingTimers = new Set<unknown>()
     const originalSetTimeout = globalThis.setTimeout
     const originalClearTimeout = globalThis.clearTimeout
+    // SAFETY: both wrappers forward every argument to the original timer functions and return
+    // their results unchanged; only the runtime-specific overload metadata is not re-declared.
     globalThis.setTimeout = ((handler: TimerHandler, timeout?: number, ...args: unknown[]) => {
       const timer = originalSetTimeout(handler, timeout, ...args)
       pendingTimers.add(timer)
       return timer
     }) as typeof setTimeout
+    // SAFETY: see the setTimeout wrapper above; this forwards to the original clearTimeout.
     globalThis.clearTimeout = ((timer?: ReturnType<typeof setTimeout>) => {
       if (timer !== undefined) pendingTimers.delete(timer)
       return originalClearTimeout(timer)
@@ -243,6 +246,8 @@ describe("request fidelity", () => {
     jest.advanceTimersByTime(30_000)
     for (let index = 0; index < 20; index += 1) await Promise.resolve()
     await reading
+    // SAFETY: the settle handlers above assign `outcome` asynchronously, which TypeScript's
+    // assignment narrowing cannot see; it still treats the binding as its initial null.
     const outcomeError = (outcome as { error?: Error } | null)?.error
     expect(outcomeError?.message).toBe("OpenCode request timed out after 30000ms")
   })

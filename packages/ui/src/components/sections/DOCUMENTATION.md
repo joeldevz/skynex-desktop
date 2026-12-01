@@ -6,6 +6,12 @@ which primitive to reach for.
 
 About uses the Skynex GitHub repository for product links on desktop and mobile. OpenChamber attribution remains in the footer; upstream social accounts are not Skynex support links.
 
+## Browser
+
+The local Electron Browser page shows create and delete actions beside the profile selector so users do not have to open the menu to find them. Settings and the toolbar share the catalog and deletion confirmation. Selecting a profile to manage in Settings does not switch the visible browser tab.
+
+Camera and microphone preferences are read and written by profile ID through the local desktop bridge. Changing the selected profile remounts the device controls so a delayed read cannot update another profile's form. The panel still blocks capture; storing a preference grants no access.
+
 ## Voice
 
 Playback opens first, with provider and voice preview before reading options.

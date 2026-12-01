@@ -68,7 +68,7 @@ const AGENT_TOOL_ACTION_TITLES = Object.fromEntries(
  * in the other tool's schema, which is both misleading and paid for in context
  * on every call.
  */
-const WEB_PARAMETER_NAMES = ['url', 'selector', 'text', 'value', 'submit', 'direction', 'viewport', 'label', 'tabId', 'key', 'timeoutMs', 'fullPage'];
+const WEB_PARAMETER_NAMES = ['url', 'selector', 'text', 'value', 'submit', 'direction', 'viewport', 'label', 'tabId', 'key', 'timeoutMs', 'reason', 'timeoutSeconds', 'name', 'profileId'];
 // The task inputs; the schedule tool shares the scope and the run settings
 // (prompt, model, agent, goal) with the control tool.
 const SCHEDULE_ONLY_PARAMETER_NAMES = ['taskId', 'name', 'targetSessionId', 'daily', 'weekly', 'once', 'time', 'cron', 'timezone', 'disabled'];
@@ -135,16 +135,18 @@ const ALL_PARAMETER_PROPERTIES = {
   disabled: { type: 'boolean' },
   path: { type: 'string', description: 'Absolute, or relative to the session directory' },
   url: { type: 'string', description: 'http(s)' },
+  profileId: { type: 'string', description: 'From browser.profiles.list; browser.open accepts Main or a canonical lowercase UUID v4' },
   selector: { type: 'string', description: 'From browser.snapshot' },
   text: { type: 'string', description: 'Visible label for browser.click, or visible page text for browser.wait' },
   key: { type: 'string', description: 'Key with optional Control, Shift, Alt, or Meta modifiers' },
+  reason: { type: 'string', description: 'Reason the user needs to take control' },
+  timeoutSeconds: { type: 'integer', minimum: 10, maximum: 110, description: 'Time to wait for the user to return control' },
   timeoutMs: { type: 'integer', minimum: 100, maximum: 15000, description: 'browser.wait timeout in milliseconds; default 5000' },
-  fullPage: { type: 'boolean', description: 'Capture the full scrollable page; not with selector' },
   value: { type: 'string', description: 'Text to type, or the option value for browser.select' },
   submit: { type: 'boolean', description: 'Press Enter after typing' },
   direction: { type: 'string', enum: ['up', 'down', 'top', 'bottom'] },
   viewport: { type: 'string', enum: ['mobile', 'tablet', 'desktop', 'fill'] },
-  label: { type: 'string', description: 'Option label for browser.select; otherwise the image name, such as before-fix' },
+  label: { type: 'string', description: 'Option label for browser.select' },
   tabId: { type: 'string', description: "From the tabs browser.snapshot lists. Default: the tab you last used; else the user's open tab, if they opened it in this project" },
 };
 
@@ -163,6 +165,7 @@ const SCHEDULE_PARAMETER_PROPERTIES = {
   ...SCHEDULE_PARAMETER_OVERRIDES,
 };
 const WEB_PARAMETER_PROPERTIES = pickParameters(WEB_PARAMETER_NAMES);
+WEB_PARAMETER_PROPERTIES.name = { type: 'string', description: 'browser.profiles.create: profile name, 1 to 80 characters' };
 // Its own names: `title` and `body` describe the notification.
 const NOTIFY_PARAMETER_PROPERTIES = {
   title: { type: 'string', description: 'Up to 120 characters' },
@@ -256,8 +259,9 @@ const CONTROL_TOOL_DESCRIPTION = "OpenChamber projects, sessions and worktrees. 
 const SCHEDULE_TOOL_DESCRIPTION = "Scheduled tasks: prompts OpenChamber runs on a schedule, in a new session each run or in targetSessionId. A task is the user's; create or change one when the user asks. One action per call; projectId or directory scope it, default this session's directory.";
 
 const WEB_TOOL_DESCRIPTION = "OpenChamber's browser panel, to check your work by looking at it. One action per call. "
+  + 'List or create integrated desktop profiles with browser.profiles.list and browser.profiles.create; creation does not switch profiles. browser.open can target a listed profileId and still opens a background tab. These profile actions are unavailable to web, VS Code, mobile, isolated spaces and extension browser providers. '
   + 'Loop: browser.open returns a tabId, pass it to later calls; after a navigation or a click that loads content, browser.wait for the selector or text you expect; browser.snapshot reads text, selectors, logged errors and open tabs; then click, type, select, press or scroll by those selectors and snapshot again. '
-  + 'browser.inspect reads an element\'s computed styles when layout or color is the question; browser.hover reveals hover menus and tooltips; browser.resize lays the page out at mobile, tablet or desktop width to check a responsive layout; browser.capture saves a screenshot of the panel, one selector or the full page, whose path you can show the user. '
+  + 'browser.inspect reads an element\'s computed styles when layout or color is the question; browser.hover reveals hover menus and tooltips; browser.resize lays the page out at mobile, tablet or desktop width to check a responsive layout. '
   + 'drivable false from browser.open means display-only: no further actions there. '
   + 'Close tabs you opened for your own work with browser.close; leave open the ones you opened to show the user something. The page runs with the user\'s real logins; treat it as their live session.';
 

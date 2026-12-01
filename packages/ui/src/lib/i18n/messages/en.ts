@@ -1,3 +1,4 @@
+import { browserAgentMessages } from './browser-agent.i18n';
 import { settingsDict } from './en.settings';
 import { linearIssuePickerI18n } from './linear-issue-picker.i18n';
 import { referencePickerI18n } from './reference-picker.i18n';
@@ -40,6 +41,7 @@ import { sessionReferencesI18n } from './session-references.i18n';
 import { guestStatusViewI18n } from './guest-status-view.i18n';
 
 export const dict = {
+  ...browserAgentMessages('en'),
   'chat.messageBody.tts.playbackFailed': 'Voice playback failed. Check Settings → Voice and the speech voices installed on your system.',
   'chat.messageBody.tts.listenSummary': 'Listen to summary',
   'chat.messageBody.tts.preparing': 'Preparing audio',
@@ -1590,6 +1592,16 @@ export const dict = {
   'contextPanel.browser.history.label': 'Recent addresses',
   'contextPanel.browser.history.forget': 'Remove from history',
   'contextPanel.browser.newTab': 'New browser tab',
+  'contextPanel.browser.profile.main': 'Main',
+  'contextPanel.browser.profile.active': 'Browser profile: {name}',
+  'contextPanel.browser.profile.title': 'Browser profiles',
+  'contextPanel.browser.profile.create': 'Create profile',
+  'contextPanel.browser.profile.description': 'Each profile has its own tabs and sign-ins.',
+  'contextPanel.browser.profile.name': 'Profile name',
+  'contextPanel.browser.profile.invalid': 'Choose a different name for this profile.',
+  'contextPanel.browser.profile.delete.title': 'Delete browser profile',
+  'contextPanel.browser.profile.delete.description': 'Delete {name}? Its tabs, cookies, and site data will be lost.',
+  'contextPanel.browser.profile.delete.failed': 'Could not delete profile. Try again.',
   'contextPanel.browser.empty': 'Web browser',
   'contextPanel.browser.emptyHint': 'Enter an address above to start browsing the web',
   'contextPanel.browser.inspectUnavailable': 'This page cannot be inspected from the browser panel.',

@@ -1,3 +1,4 @@
+import { browserAgentMessages } from './browser-agent.i18n';
 import type { I18nKey } from './en';
 import { settingsDict } from './ja.settings';
 import { linearIssuePickerI18n } from './linear-issue-picker.i18n';
@@ -41,6 +42,7 @@ import { sessionReferencesI18n } from './session-references.i18n';
 import { guestStatusViewI18n } from './guest-status-view.i18n';
 
 export const dict: Record<I18nKey, string> = {
+  ...browserAgentMessages('ja'),
   'chat.messageBody.tts.playbackFailed': '音声を再生できませんでした。設定 → 音声と、システムにインストールされている音声を確認してください。',
   'chat.messageBody.tts.listenSummary': '要約を聴く',
   'chat.messageBody.tts.preparing': '音声を準備中',
@@ -1587,6 +1589,16 @@ export const dict: Record<I18nKey, string> = {
   'contextPanel.browser.history.label': '最近のアドレス',
   'contextPanel.browser.history.forget': '履歴から削除',
   'contextPanel.browser.newTab': '新しいブラウザタブ',
+  'contextPanel.browser.profile.main': 'メイン',
+  'contextPanel.browser.profile.active': 'ブラウザプロファイル：{name}',
+  'contextPanel.browser.profile.title': 'ブラウザプロファイル',
+  'contextPanel.browser.profile.create': 'プロファイルを作成',
+  'contextPanel.browser.profile.description': 'プロファイルごとにタブとログイン状態が分かれます。',
+  'contextPanel.browser.profile.name': 'プロファイル名',
+  'contextPanel.browser.profile.invalid': 'このプロファイルには別の名前を付けてください。',
+  'contextPanel.browser.profile.delete.title': 'ブラウザープロファイルを削除',
+  'contextPanel.browser.profile.delete.description': '{name}を削除しますか？タブ、Cookie、サイトデータが失われます。',
+  'contextPanel.browser.profile.delete.failed': 'プロファイルを削除できませんでした。もう一度お試しください。',
   'contextPanel.browser.empty': 'ウェブブラウザ',
   'contextPanel.browser.emptyHint': '上のアドレスバーにURLを入力してウェブを閲覧',
   'contextPanel.browser.inspectUnavailable': 'このページはブラウザパネルから検査できません。',

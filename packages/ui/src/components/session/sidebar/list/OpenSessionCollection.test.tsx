@@ -112,6 +112,60 @@ test('pending permission overrides running and unread, and clears only after the
   }
 });
 
+test('a pending question or a page awaiting an answer moves the working session to waiting until settled', async () => {
+  const { applyGlobalBlockingRequestEvents, applyWaitingPageEvent, resetGlobalBlockingRequests } = await import('@/sync/global-blocking-requests');
+  const { replaceGlobalSessionStatusById } = await import('@/sync/global-session-status');
+  replaceGlobalSessionStatusById(new Map([['one', { status: { type: 'busy' }, directory: '/projects/app' }]]));
+  try {
+    await withCollection(async (ui) => {
+      const props: OpenSessionCollectionContract = { sessions, selectedId: null, onSelect: () => {}, onClose: async () => ({ kind: 'closed' }) };
+      await ui.render(props);
+      const groupOf = (title: string) => ui.button(title).closest('section')?.getAttribute('aria-label');
+      expect(groupOf('Saved app session')).toBe('Working');
+      await act(async () => applyGlobalBlockingRequestEvents('/projects/app', [{ type: 'form.created', properties: { form: { id: 'q1', sessionID: 'one', title: 'Pick one', fields: [{ key: 'answer', type: 'boolean' }] } } }]));
+      expect(groupOf('Saved app session')).toBe('Waiting for you');
+      expect(ui.button('Saved app session').querySelector('[aria-label="Pending question"]')).not.toBeNull();
+      await act(async () => applyGlobalBlockingRequestEvents('/projects/app', [{ type: 'form.settled', properties: { sessionID: 'one', formID: 'q1' } }]));
+      expect(groupOf('Saved app session')).toBe('Working');
+      await act(async () => applyWaitingPageEvent({ type: 'openchamber.page-waiting', properties: { sessionID: 'one', directory: '/projects/app', page: { id: 'call_1', title: 'Pick a layout' } } }, () => '/projects/app'));
+      expect(groupOf('Saved app session')).toBe('Waiting for you');
+      expect(ui.button('Saved app session').querySelector('[aria-label="Pending question"]')).not.toBeNull();
+      await act(async () => applyWaitingPageEvent({ type: 'openchamber.page-settled', properties: { sessionID: 'one', pageID: 'call_1' } }, () => '/projects/app'));
+      expect(groupOf('Saved app session')).toBe('Working');
+      expect(ui.button('Saved app session').querySelector('[aria-label="Pending question"]')).toBeNull();
+    });
+  } finally {
+    resetGlobalBlockingRequests();
+    replaceGlobalSessionStatusById(new Map());
+  }
+});
+
+test('a browser step Skynex asks for moves the working session to waiting until it is resolved', async () => {
+  const { replaceGlobalSessionStatusById } = await import('@/sync/global-session-status');
+  const { beginAgentAction, requestAgentTabHelp, takeOverAgentTab, returnAgentTab, resetAgentTabControlForTests } = await import('@/lib/browser/agentControl');
+  replaceGlobalSessionStatusById(new Map([['one', { status: { type: 'busy' }, directory: '/projects/app' }]]));
+  try {
+    await withCollection(async (ui) => {
+      const props: OpenSessionCollectionContract = { sessions, selectedId: null, onSelect: () => {}, onClose: async () => ({ kind: 'closed' }) };
+      await ui.render(props);
+      const groupOf = (title: string) => ui.button(title).closest('section')?.getAttribute('aria-label');
+      expect(groupOf('Saved app session')).toBe('Working');
+      await act(async () => { beginAgentAction('tab', 'one'); void requestAgentTabHelp('tab', 'one', 'Pick the second option', { timeoutMs: 10000 }); });
+      expect(groupOf('Saved app session')).toBe('Waiting for you');
+      expect(groupOf('Saved unloaded session')).toBe('Paused');
+      expect(ui.button('Saved app session').querySelector('[aria-label="Waiting for you"]')).not.toBeNull();
+      await act(async () => takeOverAgentTab('tab'));
+      expect(groupOf('Saved app session')).toBe('Waiting for you');
+      await act(async () => returnAgentTab('tab'));
+      expect(groupOf('Saved app session')).toBe('Working');
+      expect(ui.button('Saved app session').querySelector('[aria-label="Waiting for you"]')).toBeNull();
+    });
+  } finally {
+    resetAgentTabControlForTests();
+    replaceGlobalSessionStatusById(new Map());
+  }
+});
+
 for (const stopped of [false, true]) {
   test(`successful ${stopped ? 'stop-and-close' : 'idle close'} offers undo of the exact membership without selecting or restarting`, async () => {
     await withCollection(async (ui) => {

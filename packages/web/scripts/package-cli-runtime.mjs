@@ -5,8 +5,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { gzipSync } from 'node:zlib';
+import { z } from 'zod';
 
 const APP_DIR = 'skynex-app';
+const releaseVersionSchema = z.string().regex(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/);
 
 async function exists(file) {
   try { await access(file, constants.F_OK); return true; } catch (error) { if (error.code === 'ENOENT') return false; throw error; }
@@ -158,7 +160,7 @@ async function buildRuntime({ webRoot, stageRoot, platform, arch, version }) {
     await installDependency(name, sdk.manifestPath, appRoot, new Set());
   }
   const releaseVersion = version ?? webManifest.version;
-  if (typeof releaseVersion !== 'string' || !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(releaseVersion)) throw new Error(`Invalid release version: ${releaseVersion}`);
+  if (!releaseVersionSchema.safeParse(releaseVersion).success) throw new Error(`Invalid release version: ${releaseVersion}`);
   const packageJsonPath = path.join(appRoot, 'package.json');
   if (releaseVersion !== webManifest.version) {
     const shippedManifest = { ...webManifest, version: releaseVersion };
@@ -263,7 +265,7 @@ export async function packageCliRuntime({ webRoot, outputDir, platform = process
   await rejectSymlinkPath(output);
   const sourceManifest = JSON.parse(await readFile(path.join(webReal, 'package.json'), 'utf8'));
   const releaseVersion = version ?? sourceManifest.version;
-  if (typeof releaseVersion !== 'string' || !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(releaseVersion)) throw new Error(`Invalid release version: ${releaseVersion}`);
+  if (!releaseVersionSchema.safeParse(releaseVersion).success) throw new Error(`Invalid release version: ${releaseVersion}`);
   const manifest = { ...sourceManifest, version: releaseVersion };
   const archiveName = `skynex-app-${manifest.version}-${platform}-${arch}.tar.gz`;
   const archivePath = path.join(output, archiveName);

@@ -5,6 +5,10 @@ import { firstPartyIntegrationsI18n } from './first-party-integrations.i18n';
 import { thirdPartyIntegrationI18n } from './third-party-integrations.i18n';
 import { extensionCatalogI18n } from './extension-catalog.i18n';
 export const settingsDict = {
+  "settings.productAnalytics.section": "Ürün analizi",
+  "settings.productAnalytics.label": "Ürün analizini paylaş",
+  "settings.productAnalytics.disclosure": "Kullanım analizi yapılandırıldığında uygulamayı açma, konuşma oluşturma, kabul edilen istemler ve özellikleri açma ve kullanma olayları PostHog EU hizmetine gönderilir. Her olay rastgele bir kurulum kimliği, Skynex sürümü ve işletim sistemi ailesini içerir. Konuşma içeriği ve kod gönderilmez.",
+  "settings.productAnalytics.inactive": "Yapılandırma eksik veya kuruluş ilkesi engellediği için etkin değil. Tercihiniz ileride kullanılmak üzere kaydedilir.",
   'settings.themeImport.selectAll': 'Tümünü seç',
   'settings.themeImport.deselectAll': 'Tümünün seçimini kaldır',
   'settings.themeImport.complete': 'İçe aktarma tamamlandı',
@@ -75,6 +79,10 @@ export const settingsDict = {
   'settings.view.home.cards.usage.title': 'Kullanım',
   'settings.view.home.cards.usage.description': 'Kota + harcama görünürlüğü',
   'settings.view.unavailable.title': 'Kullanılamıyor',
+  'settings.browser.media.title': 'Kamera ve mikrofon',
+  'settings.browser.media.blocked': 'Skynex bu tercihleri bu profil için kaydeder. Siteler bu sürümde iki cihazı da kullanamaz.',
+  'settings.browser.media.camera': 'Kamera isteklerine izin ver',
+  'settings.browser.media.microphone': 'Mikrofon isteklerine izin ver',
   'settings.view.unavailable.description': 'Bu ayar sayfası bu runtime\'da kullanılamıyor.',
   'settings.view.badge.beta': 'beta',
   'settings.view.actions.backToSettings': 'Ayarlar\'a geri dön',

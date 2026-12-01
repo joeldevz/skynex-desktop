@@ -239,6 +239,7 @@ type OpenChamberEvent =
   | SessionCreatedEvent
   | WorktreeChangedEvent
   | BrowserControlRequestEvent
+  | { type: 'browser-control-cancel'; requestId: string }
   | FileOpenRequestEvent
   | BrowserProviderResetEvent
   | SourceControlProvidersChangedEvent
@@ -583,6 +584,12 @@ const dispatchFromEnvelope = (envelope: { type: string; properties: unknown }) =
       changedAt: parsed.data.at ?? Date.now(),
     };
     for (const listener of listeners) listener(nextEvent);
+    return;
+  }
+
+  if (envelope.type === 'openchamber:browser-control-cancel') {
+    const parsed = z.object({ requestId: z.string().min(1) }).safeParse(envelope.properties);
+    if (parsed.success) for (const listener of listeners) listener({ type: 'browser-control-cancel', requestId: parsed.data.requestId });
     return;
   }
 

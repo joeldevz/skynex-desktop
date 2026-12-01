@@ -5,6 +5,10 @@ import { firstPartyIntegrationsI18n } from './first-party-integrations.i18n';
 import { thirdPartyIntegrationI18n } from './third-party-integrations.i18n';
 import { extensionCatalogI18n } from './extension-catalog.i18n';
 export const settingsDict = {
+  "settings.productAnalytics.section": "產品分析",
+  "settings.productAnalytics.label": "分享產品分析資料",
+  "settings.productAnalytics.disclosure": "設定使用分析後，開啟應用程式、建立對話、已接受的提示詞及功能開啟和使用事件會傳送至 PostHog EU。每筆事件都包含隨機安裝 ID、Skynex 版本和作業系統類型。不會傳送對話內容或程式碼。",
+  "settings.productAnalytics.inactive": "因缺少設定或企業政策封鎖，目前未啟用。您的偏好會儲存以供日後使用。",
   'settings.sourceControl.ssh.title': 'SSH 金鑰',
   'settings.sourceControl.ssh.load': '顯示金鑰',
   'settings.sourceControl.ssh.discover': '在 ~/.ssh 中尋找金鑰',
@@ -93,6 +97,10 @@ export const settingsDict = {
   'settings.view.home.cards.usage.title': '用量',
   'settings.view.home.cards.usage.description': '配額和花費可見性',
   'settings.view.unavailable.title': '無法使用',
+  'settings.browser.media.title': '相機和麥克風',
+  'settings.browser.media.blocked': 'Skynex 會為這個瀏覽器設定檔儲存這些偏好。網站在這個版本中無法使用這兩種裝置。',
+  'settings.browser.media.camera': '允許請求使用相機',
+  'settings.browser.media.microphone': '允許請求使用麥克風',
   'settings.view.unavailable.description': '此設定頁面在目前執行環境中無法使用。',
   'settings.view.badge.beta': 'beta',
 

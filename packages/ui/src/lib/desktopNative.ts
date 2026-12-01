@@ -5,6 +5,7 @@ type RelayDevTunnelData = ArrayBuffer | Uint8Array;
 type RelayDevTunnelMessage = { type: 'connect' | 'ready' | 'data' | 'close'; data?: RelayDevTunnelData };
 type RelayDevTunnelEvent = { connectionId: string; remotePort: number; spaceId: string | null; message: RelayDevTunnelMessage };
 type RelayDevTunnelBridge = {
+  syncBrowserMediaState?: (state: { webContentsId: number; revision: number; visible: boolean; agentControlled: boolean }) => Promise<boolean>;
   relayDevTunnelListen?: (handler: (event: RelayDevTunnelEvent) => void) => void;
   relayDevTunnelPost?: (connectionId: string, message: RelayDevTunnelMessage) => void;
 };
@@ -28,6 +29,10 @@ export const listenForDesktopRelayDevTunnels = (handler: (event: RelayDevTunnelE
 
 export const postDesktopRelayDevTunnelMessage = (connectionId: string, message: RelayDevTunnelMessage): void => {
   getRelayDevTunnelBridge()?.relayDevTunnelPost?.(connectionId, message);
+};
+
+export const syncDesktopBrowserMediaState = async (state: { webContentsId: number; revision: number; visible: boolean; agentControlled: boolean }): Promise<boolean | null> => {
+  return getRelayDevTunnelBridge()?.syncBrowserMediaState?.(state) ?? null;
 };
 
 export const invokeDesktopCommand = async <TValue = unknown>(

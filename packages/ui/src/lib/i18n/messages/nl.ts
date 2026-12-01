@@ -1,3 +1,4 @@
+import { browserAgentMessages } from './browser-agent.i18n';
 import { settingsDict } from './nl.settings';
 import { linearIssuePickerI18n } from './linear-issue-picker.i18n';
 import { referencePickerI18n } from './reference-picker.i18n';
@@ -40,6 +41,7 @@ import { sessionReferencesI18n } from './session-references.i18n';
 import { guestStatusViewI18n } from './guest-status-view.i18n';
 
 export const dict = {
+  ...browserAgentMessages('nl'),
   'chat.messageBody.tts.playbackFailed': 'Spraak afspelen is mislukt. Controleer Instellingen → Spraak en de stemmen die op je systeem zijn geïnstalleerd.',
   'chat.messageBody.tts.listenSummary': 'Samenvatting beluisteren',
   'chat.messageBody.tts.preparing': 'Audio voorbereiden',
@@ -1585,6 +1587,16 @@ export const dict = {
   'contextPanel.browser.history.label': 'Recente adressen',
   'contextPanel.browser.history.forget': 'Uit geschiedenis verwijderen',
   'contextPanel.browser.newTab': 'Nieuw browsertabblad',
+  'contextPanel.browser.profile.main': 'Hoofdprofiel',
+  'contextPanel.browser.profile.active': 'Browserprofiel: {name}',
+  'contextPanel.browser.profile.title': 'Browserprofielen',
+  'contextPanel.browser.profile.create': 'Profiel maken',
+  'contextPanel.browser.profile.description': 'Elk profiel heeft eigen tabbladen en aanmeldsessies.',
+  'contextPanel.browser.profile.name': 'Profielnaam',
+  'contextPanel.browser.profile.invalid': 'Kies een andere naam voor dit profiel.',
+  'contextPanel.browser.profile.delete.title': 'Browserprofiel verwijderen',
+  'contextPanel.browser.profile.delete.description': '{name} verwijderen? De tabbladen, cookies en sitegegevens gaan verloren.',
+  'contextPanel.browser.profile.delete.failed': 'Profiel verwijderen is mislukt. Probeer het opnieuw.',
   'contextPanel.browser.empty': 'Webbrowser',
   'contextPanel.browser.emptyHint': 'Voer hierboven een adres in om op het web te beginnen',
   'contextPanel.browser.inspectUnavailable': 'Deze pagina kan niet vanuit het browserpaneel worden geïnspecteerd.',

@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import { WhiteboardError } from './model.js';
+import { isBoolean } from '../shared/guards.js';
 
 /**
  * Comments on a board: notes pinned to an element or to a point, each a thread
@@ -126,7 +127,7 @@ export const replyToComment = (board, id, input, { actor, now }) => {
 };
 
 export const setCommentResolved = (board, id, resolved, { now }) => {
-  if (typeof resolved !== 'boolean') throw invalid('Invalid comment state');
+  if (!isBoolean(resolved)) throw invalid('Invalid comment state');
   const comment = findComment(board, id);
   const next = { ...comment, resolved, updatedAt: now };
   return { board: changed(board, commentsOf(board).map((item) => (item.id === id ? next : item)), now), commentId: id };

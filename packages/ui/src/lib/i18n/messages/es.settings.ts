@@ -5,6 +5,10 @@ import { firstPartyIntegrationsI18n } from './first-party-integrations.i18n';
 import { thirdPartyIntegrationI18n } from './third-party-integrations.i18n';
 import { extensionCatalogI18n } from './extension-catalog.i18n';
 export const settingsDict = {
+  "settings.productAnalytics.section": "Analítica del producto",
+  "settings.productAnalytics.label": "Compartir analítica del producto",
+  "settings.productAnalytics.disclosure": "Si está configurada, la analítica envía a PostHog EU las aperturas de la app, la creación de conversaciones, los prompts aceptados y la apertura y el uso de funciones. Cada evento incluye un ID de instalación aleatorio, la versión de Skynex y la familia del sistema operativo. No envía el contenido de las conversaciones ni código.",
+  "settings.productAnalytics.inactive": "Inactivo por falta de configuración o bloqueo de la política empresarial. Tu preferencia se guarda para el futuro.",
   'settings.sourceControl.ssh.title': 'Claves SSH',
   'settings.sourceControl.ssh.load': 'Mostrar claves',
   'settings.sourceControl.ssh.discover': 'Buscar claves en ~/.ssh',
@@ -95,6 +99,10 @@ export const settingsDict = {
   "settings.view.home.cards.usage.title": "Uso",
   "settings.view.home.cards.usage.description": "Cuota + visibilidad del gasto",
   "settings.view.unavailable.title": "No disponible",
+  "settings.browser.media.title": "Cámara y micrófono",
+  "settings.browser.media.blocked": "Skynex guarda estas preferencias para este perfil. Los sitios no pueden usar ninguno de los dos dispositivos en esta versión.",
+  "settings.browser.media.camera": "Permitir solicitudes de cámara",
+  "settings.browser.media.microphone": "Permitir solicitudes de micrófono",
   "settings.view.unavailable.description": "Esta página de configuración no está disponible en este entorno de ejecución.",
   "settings.view.badge.beta": "beta",
 

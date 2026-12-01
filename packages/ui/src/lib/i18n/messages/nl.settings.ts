@@ -5,6 +5,10 @@ import { firstPartyIntegrationsI18n } from './first-party-integrations.i18n';
 import { thirdPartyIntegrationI18n } from './third-party-integrations.i18n';
 import { extensionCatalogI18n } from './extension-catalog.i18n';
 export const settingsDict = {
+  "settings.productAnalytics.section": "Productanalyse",
+  "settings.productAnalytics.label": "Productanalyse delen",
+  "settings.productAnalytics.disclosure": "Als gebruiksanalyse is ingesteld, worden het openen van de app, het aanmaken van gesprekken, geaccepteerde prompts en het openen en gebruiken van functies naar PostHog EU gestuurd. Elke gebeurtenis bevat een willekeurige installatie-ID, de Skynex-versie en het type besturingssysteem. Gespreksinhoud en code worden niet verzonden.",
+  "settings.productAnalytics.inactive": "Inactief omdat de configuratie ontbreekt of het bedrijfsbeleid dit blokkeert. Je voorkeur blijft bewaard.",
   'settings.sourceControl.ssh.title': 'SSH-sleutels',
   'settings.sourceControl.ssh.load': 'Sleutels tonen',
   'settings.sourceControl.ssh.discover': 'Sleutels zoeken in ~/.ssh',
@@ -97,6 +101,10 @@ export const settingsDict = {
   'settings.view.home.cards.usage.title': 'Gebruik',
   'settings.view.home.cards.usage.description': 'Inzicht in limiet en uitgaven',
   'settings.view.unavailable.title': 'Niet beschikbaar',
+  'settings.browser.media.title': 'Camera en microfoon',
+  'settings.browser.media.blocked': 'Skynex bewaart deze voorkeuren voor dit profiel. Websites kunnen in deze versie geen van beide apparaten gebruiken.',
+  'settings.browser.media.camera': 'Camera-aanvragen toestaan',
+  'settings.browser.media.microphone': 'Microfoonaanvragen toestaan',
   'settings.view.unavailable.description': 'Deze instellingenpagina is niet beschikbaar in deze runtime.',
   'settings.view.badge.beta': 'beta',
   'settings.view.actions.backToSettings': 'Terug naar instellingen',

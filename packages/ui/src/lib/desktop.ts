@@ -189,6 +189,56 @@ type LaunchAtLoginStatus = {
   enabled: boolean;
 };
 
+const productAnalyticsSettingsSchema = z.object({ enabled: z.boolean(), available: z.boolean() });
+const browserMediaSettingsSchema = z.object({ camera: z.boolean(), microphone: z.boolean() });
+export type BrowserMediaSettings = z.infer<typeof browserMediaSettingsSchema>;
+
+const invokeBrowserMediaSettings = async (command: string, profileId: string, settings?: BrowserMediaSettings): Promise<BrowserMediaSettings> => {
+  if (!canUseElectronDesktopIPC() || !isDesktopLocalOriginActive()) throw new Error('Desktop browser media settings unavailable');
+  const result = browserMediaSettingsSchema.parse(await invokeDesktop(command, { profileId, ...settings }));
+  if (!isDesktopLocalOriginActive()) throw new Error('Desktop runtime changed');
+  return result;
+};
+
+export const getDesktopBrowserMediaSettings = (profileId: string): Promise<BrowserMediaSettings> =>
+  invokeBrowserMediaSettings('desktop_get_browser_media_settings', profileId);
+export const setDesktopBrowserMediaSettings = (profileId: string, settings: BrowserMediaSettings): Promise<BrowserMediaSettings> =>
+  invokeBrowserMediaSettings('desktop_set_browser_media_settings', profileId, settings);
+export type ProductAnalyticsSettings = z.infer<typeof productAnalyticsSettingsSchema>;
+
+const invokeProductAnalyticsSettings = async (command: string, args?: { enabled: boolean }): Promise<ProductAnalyticsSettings> => {
+  if (!canUseElectronDesktopIPC() || !isDesktopLocalOriginActive()) {
+    throw new Error('Desktop product analytics settings unavailable');
+  }
+  const result = productAnalyticsSettingsSchema.parse(await invokeDesktop(command, args));
+  if (!isDesktopLocalOriginActive()) throw new Error('Desktop runtime changed');
+  return result;
+};
+
+export const getDesktopProductAnalyticsSettings = (): Promise<ProductAnalyticsSettings> =>
+  invokeProductAnalyticsSettings('desktop_get_product_analytics_settings');
+
+export const setDesktopProductAnalyticsEnabled = (enabled: boolean): Promise<ProductAnalyticsSettings> =>
+  invokeProductAnalyticsSettings('desktop_set_product_analytics_enabled', { enabled });
+
+export const recordDesktopProductInteraction = (event: 'conversation_created' | 'prompt_sent'): void => {
+  try {
+    if (!canUseElectronDesktopIPC() || getRuntimeKey() !== 'local' || !isDesktopLocalOriginActive()) return;
+    void invokeDesktop('desktop_record_product_analytics_interaction', { event }).catch(() => {});
+  } catch {
+    // Analytics cannot change the outcome of the operation.
+  }
+};
+
+export const recordDesktopFeature = (feature: 'chat' | 'terminal' | 'browser' | 'whiteboards' | 'skills' | 'integrations', action: 'opened' | 'used'): void => {
+  try {
+    if (!canUseElectronDesktopIPC() || getRuntimeKey() !== 'local' || !isDesktopLocalOriginActive()) return;
+    void invokeDesktop('desktop_record_product_analytics_feature', { feature, action }).catch(() => {});
+  } catch {
+    // Analytics cannot change the outcome of the operation.
+  }
+};
+
 type KeepAwakeStatus = {
   supported: boolean;
   enabled: boolean;

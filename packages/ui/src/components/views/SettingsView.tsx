@@ -57,7 +57,8 @@ import {
   SETTINGS_SECTION_TITLE_CLASS,
 } from '@/components/sections/shared/SettingsSection';
 import { useDeviceInfo } from '@/lib/device';
-import { isDesktopLocalOriginActive, isDesktopShell, isVSCodeRuntime, isWebRuntime } from '@/lib/desktop';
+import { canUseElectronDesktopIPC, isDesktopLocalOriginActive, isDesktopShell, isVSCodeRuntime, isWebRuntime, recordDesktopFeature } from '@/lib/desktop';
+import { BrowserProfileSettings } from '@/components/sections/openchamber/BrowserProfileSettings';
 import { useI18n } from '@/lib/i18n';
 import { Icon } from "@/components/icon/Icon";
 import { McpIcon } from '@/components/icons/McpIcon';
@@ -129,6 +130,7 @@ const pageOrder: SettingsPageSlug[] = [
   'routing',
   'shortcuts',
   'voice',
+  'browser',
   'integrations',
   'extensions',
   'usage',
@@ -156,10 +158,10 @@ const pageOrder: SettingsPageSlug[] = [
 
 const NAV_GROUP_ORDER = ['general', 'projects', 'opencode', 'content'] as const;
 
-function buildRuntimeContext(isDesktop: boolean, isMobile: boolean, routingAvailable: boolean, enterpriseMode: boolean, jevBlockedByEnterprise: boolean): SettingsRuntimeContext {
+function buildRuntimeContext(isDesktop: boolean, isLocalElectron: boolean, isMobile: boolean, routingAvailable: boolean, enterpriseMode: boolean, jevBlockedByEnterprise: boolean): SettingsRuntimeContext {
   const isVSCode = isVSCodeRuntime();
   const isWeb = !isDesktop && isWebRuntime();
-  return { isVSCode, isWeb, isDesktop, isMobile, routingAvailable, enterpriseMode, jevBlockedByEnterprise };
+  return { isVSCode, isWeb, isDesktop, isLocalElectron, isMobile, routingAvailable, enterpriseMode, jevBlockedByEnterprise };
 }
 
 function isPageAvailable(page: SettingsPageMeta, ctx: SettingsRuntimeContext): boolean {
@@ -252,9 +254,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose, forceMobile
   const routingAvailable = useUIStore((state) => state.routingFeatureAvailable);
   const enterpriseMode = useEnterpriseMode();
   const jevBlockedByEnterprise = useJevBlockedByEnterprise();
+  const isLocalElectron = canUseElectronDesktopIPC() && isDesktopLocalOriginActive();
   const runtimeCtx = React.useMemo(
-    () => buildRuntimeContext(isDesktopApp, isMobile, routingAvailable, enterpriseMode, jevBlockedByEnterprise),
-    [isDesktopApp, isMobile, routingAvailable, enterpriseMode, jevBlockedByEnterprise],
+    () => buildRuntimeContext(isDesktopApp, isLocalElectron, isMobile, routingAvailable, enterpriseMode, jevBlockedByEnterprise),
+    [isDesktopApp, isLocalElectron, isMobile, routingAvailable, enterpriseMode, jevBlockedByEnterprise],
   );
 
   const visiblePages = React.useMemo(() => {
@@ -323,6 +326,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose, forceMobile
     }
     setMobileStage(def.kind === 'split' ? 'page-sidebar' : 'page-content');
   }, [isMobile, setSettingsPage]);
+
+  const openPageFromNavigation = React.useCallback((slug: SettingsPageSlug) => {
+    const previous = useUIStore.getState().settingsPage;
+    openPage(slug);
+    if (previous !== 'skills.installed' && previous !== 'skills.catalog' &&
+        (slug === 'skills.installed' || slug === 'skills.catalog') && useUIStore.getState().settingsPage === slug) {
+      recordDesktopFeature('skills', 'opened');
+    }
+  }, [openPage]);
 
   const activePageMeta = React.useMemo(() => {
     return getSettingsPageMeta(settingsSlug);
@@ -534,7 +546,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose, forceMobile
   const openSearchResult = React.useCallback((result: SettingsSearchResult) => {
     const targetId = prepareSettingsSearchTarget(result);
     setPendingSearchItemId(targetId);
-    openPage(result.page);
+    openPageFromNavigation(result.page);
     if (isMobile) {
       setMobileStage('page-content');
     }
@@ -543,7 +555,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose, forceMobile
         window.dispatchEvent(new CustomEvent('openchamber:settings-open-plugin-add'));
       }, 50);
     }
-  }, [isMobile, openPage, prepareSettingsSearchTarget]);
+  }, [isMobile, openPageFromNavigation, prepareSettingsSearchTarget]);
 
   const handleSettingsSearchKeyDown = React.useCallback((event: React.KeyboardEvent<HTMLInputElement>) => {
     if (!settingsSearchQuery.trim()) {
@@ -718,6 +730,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose, forceMobile
         return <IntegrationsPage />;
       case 'routing':
         return <RoutingPage />;
+      case 'browser':
+        return <BrowserProfileSettings />;
       case 'extensions':
         return <ExtensionsPage />;
       case 'general':
@@ -999,7 +1013,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose, forceMobile
                         <TooltipTrigger asChild>
                           <button
                             type="button"
-                            onClick={() => openPage(page.slug)}
+                            onClick={() => openPageFromNavigation(page.slug)}
                             aria-current={selected ? 'page' : undefined}
                             className={cn(
                               'flex h-11 w-full items-center gap-2.5 rounded-md px-3 overflow-hidden sm:h-8 sm:gap-2 sm:px-2',

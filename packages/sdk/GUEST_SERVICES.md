@@ -175,6 +175,11 @@ Ship `service/main.js` already built. Same packaging rule as `panel/main.js`.
 
 The host's `skynex_web` tool gives agents `browser.*` actions. By default a connected desktop app answers them with its browser panel; on a server with no desktop client the agent gets nothing. A service that declares `provides: ["browser"]` can answer the SDK's supported browser actions from a browser it runs itself (headless Chrome over CDP, for instance). The agent sees one tool either way.
 
+Integrated desktop profile operations (`browser.profiles.list`,
+`browser.profiles.create`, and `browser.open` with `profileId`) stay on the
+built-in browser path. The host refuses them while an extension provider is
+selected and does not send profile ids or browser storage to the service.
+
 The user picks the provider in Settings → General → OpenChamber Tools → Browser provider. The dropdown lists installed, enabled, fully approved extensions with the role; with none it shows only "OpenChamber Web", disabled. The choice is `browserProvider` in the instance's `settings.json` (`builtin` or the extension id) and is read on every action, so it applies to the next action without a restart. Pausing, removing, or withdrawing approval from the selected extension puts `builtin` back and every open client shows a toast saying so; the same happens on the next action if the extension became unusable any other way.
 
 Lifecycle differs from a panel-driven service in two ways. The host starts the service on the first action, so the agent can browse with no panel and no viewer; the grant is the same one the user gave at install. After `BROWSER_PROVIDER_IDLE_MS` (ten minutes) without an action the host stops the process; the next action starts it again. A `browser.open` may take `BROWSER_PROVIDER_OPEN_TIMEOUT_MS` (45 s), every other action `BROWSER_PROVIDER_ACTION_TIMEOUT_MS` (20 s). Answers are read up to `BROWSER_PROVIDER_RESPONSE_MAX` (12 MB), enough for a screenshot.

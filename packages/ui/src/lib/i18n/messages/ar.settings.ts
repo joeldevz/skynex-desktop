@@ -5,6 +5,10 @@ import { firstPartyIntegrationsI18n } from './first-party-integrations.i18n';
 import { thirdPartyIntegrationI18n } from './third-party-integrations.i18n';
 import { extensionCatalogI18n } from './extension-catalog.i18n';
 export const settingsDict = {
+  "settings.productAnalytics.section": "تحليلات المنتج",
+  "settings.productAnalytics.label": "مشاركة تحليلات المنتج",
+  "settings.productAnalytics.disclosure": "عند تهيئة التحليلات، تُرسل أحداث فتح التطبيق وإنشاء المحادثات والطلبات المقبولة وفتح الميزات واستخدامها إلى PostHog EU. يتضمن كل حدث معرّف تثبيت عشوائيًا وإصدار Skynex وعائلة نظام التشغيل. لا يُرسل محتوى المحادثات أو الشيفرة.",
+  "settings.productAnalytics.inactive": "غير نشط لغياب الإعداد أو بسبب سياسة المؤسسة. يُحفظ تفضيلك للمستقبل.",
   'settings.sourceControl.ssh.title': 'مفاتيح SSH',
   'settings.sourceControl.ssh.load': 'إظهار المفاتيح',
   'settings.sourceControl.ssh.discover': 'البحث عن مفاتيح في ~/.ssh',
@@ -95,6 +99,10 @@ export const settingsDict = {
   'settings.view.home.cards.usage.title': 'الاستخدام',
   'settings.view.home.cards.usage.description': 'عرض الحصة + الإنفاق',
   'settings.view.unavailable.title': 'غير متاح',
+  'settings.browser.media.title': 'الكاميرا والميكروفون',
+  'settings.browser.media.blocked': 'يحفظ Skynex هذه التفضيلات لهذا الملف الشخصي. لا يمكن للمواقع استخدام أي من الجهازين في هذا الإصدار.',
+  'settings.browser.media.camera': 'السماح بطلبات استخدام الكاميرا',
+  'settings.browser.media.microphone': 'السماح بطلبات استخدام الميكروفون',
   'settings.view.unavailable.description': 'صفحة الإعدادات هذه غير متاحة في بيئة التشغيل هذه.',
   'settings.view.badge.beta': 'تجريبي',
   'settings.view.actions.backToSettings': 'العودة إلى الإعدادات',

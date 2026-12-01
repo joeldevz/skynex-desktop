@@ -30,7 +30,7 @@ const [{ useServerTTS }, { useSayTTS }, cache] = await Promise.all([
 
 type ServerHook = ReturnType<typeof useServerTTS>;
 type SayHook = ReturnType<typeof useSayTTS>;
-type Source = { onended: (() => void) | null; start: () => void; stop: () => void; connect: () => void; buffer: unknown };
+type Source = { onended: (() => void) | null; start: () => void; stop: () => void; connect: () => void; buffer: Pick<AudioBuffer, 'duration'> | null };
 
 let root: Root;
 let server: ServerHook | undefined;
@@ -70,8 +70,7 @@ class TestAudioContext {
             buffer: null,
             connect: () => {},
             start: () => {
-                if (typeof source.buffer === 'object' && source.buffer !== null
-                    && 'duration' in source.buffer && source.buffer.duration === 1) starts += 1;
+                if (source.buffer?.duration === 1) starts += 1;
             },
             stop: () => {},
         };

@@ -196,6 +196,44 @@ describe('browser control broker', () => {
     controller.abort();
     await expect(broker.request('browser.snapshot', {}, { signal: controller.signal })).rejects.toThrow('cancelled');
   });
+
+  test('does not publish or track a request when its caller is already cancelled', async () => {
+    const controller = new AbortController();
+    controller.abort();
+    const emitted = [];
+    const broker = createBrowserControlBroker({
+      emitRequest: (payload) => { emitted.push(payload); return 1; },
+      createId: () => 'req-pre-cancelled',
+    });
+
+    await expect(broker.request('browser.click', {}, { signal: controller.signal }))
+      .rejects.toMatchObject({ status: 499 });
+
+    expect(emitted).toEqual([]);
+    expect(broker.pendingCount).toBe(0);
+  });
+
+  test('cancels once when the caller aborts during synchronous publication', async () => {
+    const controller = new AbortController();
+    const emitted = [];
+    const cancelled = [];
+    const broker = createBrowserControlBroker({
+      emitRequest: (payload) => {
+        emitted.push(payload);
+        controller.abort();
+        return 1;
+      },
+      emitCancel: (requestId) => cancelled.push(requestId),
+      createId: () => 'req-abort-during-publish',
+    });
+
+    await expect(broker.request('browser.click', {}, { signal: controller.signal }))
+      .rejects.toMatchObject({ status: 499 });
+
+    expect(emitted).toHaveLength(1);
+    expect(cancelled).toEqual(['req-abort-during-publish']);
+    expect(broker.pendingCount).toBe(0);
+  });
 });
 
 /**
@@ -262,5 +300,59 @@ describe('one request, one performer', () => {
     // Acting now would change a page nobody is waiting on.
     expect(broker.claim('req-1')).toBe(false);
     expect(broker.claim('unknown')).toBe(false);
+  });
+});
+
+describe('browser control cancellation events', () => {
+  test('emits one cancellation for an aborted tracked request', async () => {
+    const emitted = [];
+    const cancelled = [];
+    const controller = new AbortController();
+    const broker = createBrowserControlBroker({
+      emitRequest: (payload) => { emitted.push(payload); return 1; },
+      emitCancel: (requestId) => cancelled.push(requestId),
+      createId: () => 'req-abort',
+    });
+
+    const pending = broker.request('browser.click', {}, { signal: controller.signal });
+    controller.abort();
+    controller.abort();
+
+    await expect(pending).rejects.toMatchObject({ status: 499 });
+    expect(cancelled).toEqual([emitted[0].requestId]);
+  });
+
+  test('emits one cancellation when a tracked request times out', async () => {
+    let fire;
+    const emitted = [];
+    const cancelled = [];
+    const broker = createBrowserControlBroker({
+      emitRequest: (payload) => { emitted.push(payload); return 1; },
+      emitCancel: (requestId) => cancelled.push(requestId),
+      createId: () => 'req-timeout',
+      setTimer: (callback) => { fire = callback; return 1; },
+      clearTimer: () => {},
+    });
+
+    const pending = broker.request('browser.snapshot', {}, { timeoutMs: 5_000 });
+    fire();
+    await expect(pending).rejects.toMatchObject({ status: 504 });
+
+    expect(cancelled).toEqual([emitted[0].requestId]);
+  });
+
+  test('does not emit cancellation when the client answers normally', async () => {
+    const cancelled = [];
+    const broker = createBrowserControlBroker({
+      emitRequest: () => 1,
+      emitCancel: (requestId) => cancelled.push(requestId),
+      createId: () => 'req-answer',
+    });
+
+    const pending = broker.request('browser.snapshot', {});
+    expect(broker.resolve('req-answer', { ok: true, data: {} })).toBe(true);
+    await expect(pending).resolves.toEqual({});
+
+    expect(cancelled).toEqual([]);
   });
 });

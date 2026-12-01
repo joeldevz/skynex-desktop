@@ -5,6 +5,10 @@ import { firstPartyIntegrationsI18n } from './first-party-integrations.i18n';
 import { thirdPartyIntegrationI18n } from './third-party-integrations.i18n';
 import { extensionCatalogI18n } from './extension-catalog.i18n';
 export const settingsDict = {
+  "settings.productAnalytics.section": "ניתוח מוצר",
+  "settings.productAnalytics.label": "שיתוף נתוני ניתוח מוצר",
+  "settings.productAnalytics.disclosure": "כאשר ניתוח השימוש מוגדר, פתיחות האפליקציה, יצירת שיחות, פרומפטים שהתקבלו ופתיחה ושימוש בתכונות נשלחים אל PostHog EU. כל אירוע כולל מזהה התקנה אקראי, את גרסת Skynex ואת משפחת מערכת ההפעלה. תוכן השיחות והקוד אינם נשלחים.",
+  "settings.productAnalytics.inactive": "לא פעיל כי חסרה הגדרה או שמדיניות הארגון חוסמת זאת. ההעדפה נשמרת לעתיד.",
   'settings.sourceControl.ssh.title': 'מפתחות SSH',
   'settings.sourceControl.ssh.load': 'הצג מפתחות',
   'settings.sourceControl.ssh.discover': 'חפש מפתחות ב-~/.ssh',
@@ -95,6 +99,10 @@ export const settingsDict = {
   'settings.view.home.cards.usage.title': 'שימוש',
   'settings.view.home.cards.usage.description': 'מעקב אחר מכסה + הוצאות',
   'settings.view.unavailable.title': 'לא זמין',
+  'settings.browser.media.title': 'מצלמה ומיקרופון',
+  'settings.browser.media.blocked': 'Skynex שומר את ההעדפות האלה לפרופיל הזה. בגרסה זו אתרים אינם יכולים להשתמש באף אחד מהמכשירים.',
+  'settings.browser.media.camera': 'אפשר בקשות גישה למצלמה',
+  'settings.browser.media.microphone': 'אפשר בקשות גישה למיקרופון',
   'settings.view.unavailable.description': 'דף ההגדרות הזה אינו זמין בסביבה הזו.',
   'settings.view.badge.beta': 'בטא',
   'settings.view.actions.backToSettings': 'חזרה להגדרות',

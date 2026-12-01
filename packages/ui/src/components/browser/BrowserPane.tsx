@@ -4,7 +4,7 @@ import { z } from 'zod';
 
 import { toast } from '@/components/ui';
 import { useThemeSystem } from '@/contexts/useThemeSystem';
-import { invokeDesktopCommand } from '@/lib/desktopNative';
+import { invokeDesktopCommand, syncDesktopBrowserMediaState } from '@/lib/desktopNative';
 import { useI18n } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import { openExternalUrl } from '@/lib/url';
@@ -27,7 +27,9 @@ import {
   type PageCapture,
 } from '@/lib/browser/annotationSession';
 import { resolveAnnotationOverlayTheme } from '@/lib/browser/overlayTheme';
+import { applyResolvedBrowserNavigation } from './browserNavigation';
 import { registerBrowserController } from '@/lib/browser/controlClient';
+import { browserTabControlKey, getAgentTabControl, subscribeAgentTabControl } from '@/lib/browser/agentControl';
 import { suggestFromHistory } from '@/lib/browser/history';
 import { selectBrowserHistory, useBrowserHistoryStore } from '@/stores/useBrowserHistoryStore';
 import {
@@ -71,6 +73,8 @@ import {
 } from '@/lib/browser/viewport';
 import { BrowserEmptyState } from './BrowserEmptyState';
 import { BrowserAnnotationEditor } from './BrowserAnnotationEditor';
+import { BrowserAgentOverlay } from './BrowserAgentControl';
+import { browserPartitionOf, MAIN_BROWSER_PROFILE_ID } from './browserProfile';
 import { useAnnotationAttach, useAnnotationOverlayLabels } from './useAnnotationAttach';
 import { readEventPayload, useWebviewNavigation } from './useWebviewNavigation';
 import { isStageShown, requireWebviewKeyboardFocus, useWebviewFocusGuard, type HoldPageFocus } from './useWebviewFocusGuard';
@@ -87,6 +91,7 @@ export type BrowserPaneProps = {
   tabID: string;
   /** The session whose agent opened this tab; null for the user's own tab. */
   ownerSessionId: string | null;
+  profileId?: string;
   /** Whether the tab is the one shown in an open panel of the project on screen. */
   visible: boolean;
 };
@@ -114,7 +119,6 @@ type AnnotationRun = { comment: string | null };
 const ZOOM_STEP = 0.5;
 const ZOOM_MIN = -3;
 const ZOOM_MAX = 4;
-const BROWSER_PARTITION = 'persist:openchamber-browser';
 /**
  * A page from an isolated space gets a session of its own, in memory: the
  * desktop shell routes that session through a proxy that reaches only the
@@ -130,16 +134,13 @@ const addressMarkOf = (directory: string, address: string, label: string): { ico
   spaceIdOfDirectory(directory) !== null && isLoopbackUrl(address) ? { icon: 'box-3', label } : undefined
 );
 
-const browserPartitionOf = (directory: string): string => {
-  const spaceId = spaceIdOfDirectory(directory);
-  return spaceId ? `openchamber-space-preview:${spaceId}` : BROWSER_PARTITION;
-};
 /** Sent by the desktop shell when a panel page asks for a new tab (`main.mjs`). */
 const BROWSER_OPEN_TAB_EVENT = 'openchamber:browser-panel-open-tab';
 const browserTabRequestSchema = z.object({
   webContentsId: z.number(),
   url: z.string().min(1),
   background: z.boolean(),
+  profileId: z.string().optional(),
 });
 /** Kept small: this rides along with every snapshot. */
 const CONSOLE_PROBLEM_LIMIT = 20;
@@ -177,13 +178,40 @@ const revealStageForCapture = (stage: HTMLElement | null): (() => void) => {
   return () => { stage.style.cssText = previousStyle; };
 };
 
-const WebviewBrowser: React.FC<BrowserPaneProps> = ({ initialUrl, directory: tabsDirectory, siteDirectory: directory, tabID, ownerSessionId, visible }) => {
+const WebviewBrowser: React.FC<BrowserPaneProps> = ({ initialUrl, directory: tabsDirectory, siteDirectory: directory, tabID, ownerSessionId, profileId, visible }) => {
   const { t } = useI18n();
+  const partition = browserPartitionOf(directory, profileId);
+  const controlKey = browserTabControlKey(normalizeContextPanelDirectoryKey(tabsDirectory), tabID);
+  const control = React.useSyncExternalStore(subscribeAgentTabControl, () => getAgentTabControl(controlKey), () => null);
+  const [agentPoint, setAgentPoint] = React.useState<{ x: number; y: number } | null>(null);
   const { currentTheme } = useThemeSystem();
   const webviewRef = React.useRef<WebviewElement | null>(null);
   // Tracked in state as well as a ref: effects that attach listeners must re-run
   // when the view appears, which a stable ref cannot tell them.
   const [webviewElement, setWebviewElement] = React.useState<WebviewElement | null>(null);
+  const mediaStateRevision = React.useRef(0);
+  const syncNativeMediaState = React.useCallback(async (webview: WebviewElement, shown: boolean, agentControlled?: boolean) => {
+    const mode = getAgentTabControl(controlKey)?.mode;
+    const accepted = await syncDesktopBrowserMediaState({
+      webContentsId: webview.getWebContentsId(),
+      revision: ++mediaStateRevision.current,
+      visible: shown,
+      agentControlled: agentControlled ?? (mode === 'agent' || mode === 'help'),
+    });
+    if (accepted === false) throw new Error('Browser control state changed');
+  }, [controlKey]);
+  React.useEffect(() => {
+    if (!webviewElement) return;
+    const sync = () => { void syncNativeMediaState(webviewElement, visible).catch(() => {}); };
+    const unsubscribe = subscribeAgentTabControl(sync);
+    webviewElement.addEventListener('dom-ready', sync);
+    sync();
+    return () => {
+      unsubscribe();
+      webviewElement.removeEventListener('dom-ready', sync);
+      void syncNativeMediaState(webviewElement, false, true).catch(() => {});
+    };
+  }, [syncNativeMediaState, visible, webviewElement]);
   const attachWebview = React.useCallback((node: WebviewElement | null) => {
     webviewRef.current = node;
     setWebviewElement(node);
@@ -245,9 +273,9 @@ const WebviewBrowser: React.FC<BrowserPaneProps> = ({ initialUrl, directory: tab
   const openedAtRef = React.useRef(Date.now());
 
   const persistUrl = React.useCallback((url: string) => {
-    if (!url || url === BLANK_URL || !tabsDirectory || !tabID) return;
+    if (!url || url === BLANK_URL || !tabsDirectory || !tabID || tabsDirectory !== directory) return;
     setContextPanelTabTargetPath(tabsDirectory, tabID, url);
-  }, [tabsDirectory, tabID, setContextPanelTabTargetPath]);
+  }, [directory, tabsDirectory, tabID, setContextPanelTabTargetPath]);
 
   const navigation = useWebviewNavigation(webviewElement, {
     initialUrl: startUrl,
@@ -294,7 +322,8 @@ const WebviewBrowser: React.FC<BrowserPaneProps> = ({ initialUrl, directory: tab
     [history, address],
   );
 
-  const loadUrl = React.useCallback((value: string) => {
+  const loadUrl = React.useCallback((value: string, signal?: AbortSignal) => {
+    if (signal?.aborted) return;
     const next = normalizeBrowserUrl(value);
     if (next === BLANK_URL) return;
     // Anything navigated here was asked for, even before the restored load settled.
@@ -304,7 +333,7 @@ const WebviewBrowser: React.FC<BrowserPaneProps> = ({ initialUrl, directory: tab
     // confusing and useless to copy.
     setAddress(next);
     setTunnelFailedUrl(null);
-    void resolveBrowsableUrl(next, directory).then((target) => {
+    void applyResolvedBrowserNavigation(() => resolveBrowsableUrl(next, directory), (target) => {
       const webview = webviewRef.current;
       if (!webview) {
         setInitialSrc(target);
@@ -317,10 +346,10 @@ const WebviewBrowser: React.FC<BrowserPaneProps> = ({ initialUrl, directory: tab
         // Chromium applies once the view attaches.
         setInitialSrc(target);
       }
-    }).catch((error: unknown) => {
+    }, signal).catch((error: unknown) => {
       // Loading the address here anyway would answer from this machine while
       // showing the remote one's address. Say what happened instead.
-      if (error instanceof DevTunnelUnavailableError) setTunnelFailedUrl(next);
+      if (!signal?.aborted && error instanceof DevTunnelUnavailableError) setTunnelFailedUrl(next);
     });
   }, [directory]);
 
@@ -455,9 +484,10 @@ const WebviewBrowser: React.FC<BrowserPaneProps> = ({ initialUrl, directory: tab
     };
   }, [webviewElement]);
 
-  const waitForView = React.useCallback(async (): Promise<WebviewElement | null> => {
+  const waitForView = React.useCallback(async (signal?: AbortSignal): Promise<WebviewElement | null> => {
     const deadline = Date.now() + VIEW_READY_TIMEOUT_MS;
     while (!(webviewRef.current && pageReachedRef.current) && Date.now() < deadline) {
+      signal?.throwIfAborted();
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
     return webviewRef.current;
@@ -466,9 +496,10 @@ const WebviewBrowser: React.FC<BrowserPaneProps> = ({ initialUrl, directory: tab
   // Agent-driven actions. Waiting for the page to settle after a navigation is
   // deliberate: a snapshot taken mid-load describes a page that no longer
   // exists by the time the agent reads it.
-  const waitForIdle = React.useCallback(async (timeoutMs = 8_000): Promise<boolean> => {
+  const waitForIdle = React.useCallback(async (timeoutMs = 8_000, signal?: AbortSignal): Promise<boolean> => {
     const startedAt = Date.now();
     for (;;) {
+      signal?.throwIfAborted();
       const webview = webviewRef.current;
       if (!webview) return false;
       let busy = false;
@@ -490,8 +521,10 @@ const WebviewBrowser: React.FC<BrowserPaneProps> = ({ initialUrl, directory: tab
     action: string,
     parameters: Record<string, unknown>,
     holdPageFocus: HoldPageFocus,
+    signal?: AbortSignal,
   ): Promise<unknown> => {
-    const webview = await waitForView();
+    signal?.throwIfAborted();
+    const webview = await waitForView(signal);
     if (!webview) throw new Error('The browser panel is not ready');
 
     // Showing the bar when the agent sizes the page keeps the change visible:
@@ -514,7 +547,7 @@ const WebviewBrowser: React.FC<BrowserPaneProps> = ({ initialUrl, directory: tab
       if (goingBack) webview.goBack();
       else webview.goForward();
       await new Promise((resolve) => setTimeout(resolve, 150));
-      await waitForIdle();
+      await waitForIdle(8_000, signal);
       let title = '';
       try { title = webview.getTitle() || ''; } catch { title = ''; }
       return { url: toDisplayUrl(webview.getURL()), title };
@@ -535,14 +568,21 @@ const WebviewBrowser: React.FC<BrowserPaneProps> = ({ initialUrl, directory: tab
         });
         // Wait for a settled page first: a screenshot of a half-painted layout is
         // worse than none, because it looks like a finished one.
-        await waitForIdle();
+        await waitForIdle(8_000, signal);
+        signal?.throwIfAborted();
         let capture: (PageCapture & { truncated?: boolean }) | null;
         if (typeof parameters.selector === 'string' && parameters.selector) {
           const clipResult = pageClipResultSchema.parse(await webview.executeJavaScript(buildElementClipScript({ selector: parameters.selector }), true));
+          signal?.throwIfAborted();
           if (!clipResult.ok) throw new Error(clipResult.error);
           capture = await invokeDesktopCommand<PageCapture & { truncated?: boolean }>('desktop_browser_capture_page', { webContentsId: webview.getWebContentsId(), clip: clipResult.clip });
         } else if (parameters.fullPage === true) {
-          capture = await invokeDesktopCommand<PageCapture & { truncated?: boolean }>('desktop_browser_capture_page', { webContentsId: webview.getWebContentsId(), fullPage: true });
+          const webContentsId = webview.getWebContentsId();
+          const measured = await invokeDesktopCommand<{ clip: { x: number; y: number; width: number; height: number }; truncated: boolean }>('desktop_browser_measure_page', { webContentsId });
+          signal?.throwIfAborted();
+          if (!measured) throw new Error('The page could not be measured');
+          const image = await invokeDesktopCommand<PageCapture>('desktop_browser_capture_page', { webContentsId, clip: measured.clip });
+          capture = image && measured.truncated ? { ...image, truncated: true } : image;
         } else {
           capture = await annotationHost.capturePage();
         }
@@ -566,7 +606,7 @@ const WebviewBrowser: React.FC<BrowserPaneProps> = ({ initialUrl, directory: tab
       // Let the resize land before reporting it, so a snapshot that follows
       // describes the new layout rather than the old one.
       await new Promise((resolve) => setTimeout(resolve, 200));
-      await waitForIdle();
+      await waitForIdle(8_000, signal);
       return { viewport: viewportSummary(viewportForMode(parameters.viewport)) };
     }
 
@@ -574,9 +614,9 @@ const WebviewBrowser: React.FC<BrowserPaneProps> = ({ initialUrl, directory: tab
       const url = typeof parameters.url === 'string' ? parameters.url : '';
       if (!url) throw new Error('url is required');
       applyViewportParameter();
-      loadUrl(url);
+      loadUrl(url, signal);
       await new Promise((resolve) => setTimeout(resolve, 150));
-      const settled = await waitForIdle(25_000);
+      const settled = await waitForIdle(25_000, signal);
       let title = '';
       try {
         title = webview.getTitle() || '';
@@ -595,7 +635,7 @@ const WebviewBrowser: React.FC<BrowserPaneProps> = ({ initialUrl, directory: tab
     }
 
     // A wait polls the page itself, so it starts at once rather than after the load settles.
-    if (action !== 'browser.wait') await waitForIdle();
+    if (action !== 'browser.wait') await waitForIdle(8_000, signal);
 
     const asOptionalString = (value: unknown): string | undefined => (
       typeof value === 'string' && value ? value : undefined
@@ -607,11 +647,17 @@ const WebviewBrowser: React.FC<BrowserPaneProps> = ({ initialUrl, directory: tab
     };
 
     if (action === 'browser.wait') {
-      const outcome = pageWaitResultSchema.parse(await webview.executeJavaScript(buildWaitScript({
+      const wait = webview.executeJavaScript(buildWaitScript({
         selector: asOptionalString(parameters.selector),
         text: asOptionalString(parameters.text),
         timeoutMs: typeof parameters.timeoutMs === 'number' ? parameters.timeoutMs : 5_000,
-      }), true));
+      }), true);
+      const outcome = pageWaitResultSchema.parse(await new Promise((resolve, reject) => {
+        const abort = () => reject(signal?.reason);
+        if (signal?.aborted) { abort(); return; }
+        signal?.addEventListener('abort', abort, { once: true });
+        wait.then(resolve, reject).finally(() => signal?.removeEventListener('abort', abort));
+      }));
       if (!outcome.ok) throw new Error(outcome.error);
       return { found: true, waitedMs: outcome.waitedMs, ...pageIdentity() };
     }
@@ -622,7 +668,11 @@ const WebviewBrowser: React.FC<BrowserPaneProps> = ({ initialUrl, directory: tab
     if (action === 'browser.hover') {
       const selector = String(parameters.selector ?? '');
       const point = pagePointResultSchema.parse(await webview.executeJavaScript(buildElementPointScript({ selector }), true));
+      signal?.throwIfAborted();
       if (!point.ok) throw new Error(point.error);
+      const stage = stageRef.current?.getBoundingClientRect();
+      const view = webview.getBoundingClientRect();
+      if (stage && webview.clientWidth && webview.clientHeight) setAgentPoint({ x: view.left - stage.left + point.x * view.width / webview.clientWidth, y: view.top - stage.top + point.y * view.height / webview.clientHeight });
       await invokeDesktopCommand('desktop_browser_dispatch_input', { webContentsId: webview.getWebContentsId(), kind: 'mouseMove', x: point.x, y: point.y });
       return { hovered: selector, x: point.x, y: point.y };
     }
@@ -641,13 +691,18 @@ const WebviewBrowser: React.FC<BrowserPaneProps> = ({ initialUrl, directory: tab
           if (!focused.ok) throw new Error(focused.error);
         }
         requireWebviewKeyboardFocus(webview);
+        signal?.throwIfAborted();
         await invokeDesktopCommand('desktop_browser_dispatch_input', { webContentsId: webview.getWebContentsId(), kind: 'key', key });
+      } catch (error) {
+        // Losing focus during takeover can itself fail before key dispatch.
+        signal?.throwIfAborted();
+        throw error;
       } finally {
         releaseFocus();
       }
       // A key often submits or navigates; report the page it led to.
       await new Promise((resolve) => setTimeout(resolve, 100));
-      await waitForIdle();
+      await waitForIdle(8_000, signal);
       return { pressed: key, ...pageIdentity() };
     }
 
@@ -689,21 +744,23 @@ const WebviewBrowser: React.FC<BrowserPaneProps> = ({ initialUrl, directory: tab
     if (!script) throw new Error(`Unsupported browser action: ${action}`);
 
     let releasePageFocus = (): void => {};
-    if (action === 'browser.click' || action === 'browser.type') {
-      // With focus emulated the page behaves as focused, so its pickers stay
-      // open and its clipboard works, while the user keeps typing in the app.
-      // Without it (DevTools holds the debugger) the page takes real focus for
-      // the script alone and gives it back before any load is waited out.
-      const emulated = await invokeDesktopCommand<{ focused: boolean }>('desktop_browser_keep_page_focused', {
-        webContentsId: webview.getWebContentsId(),
-      }).then((reply) => reply.focused === true).catch(() => false);
-      if (!emulated) {
-        releasePageFocus = holdPageFocus();
-        webview.focus({ preventScroll: true });
-      }
-    }
     let result: unknown;
     try {
+      if (action === 'browser.click' || action === 'browser.type') {
+        // With focus emulated the page behaves as focused, so its pickers stay
+        // open and its clipboard works, while the user keeps typing in the app.
+        // Without it (DevTools holds the debugger) the page takes real focus for
+        // the script alone and gives it back before any load is waited out.
+        const emulated = await invokeDesktopCommand<{ focused: boolean }>('desktop_browser_keep_page_focused', {
+          webContentsId: webview.getWebContentsId(),
+        }).then((reply) => reply.focused === true).catch(() => false);
+        signal?.throwIfAborted();
+        if (!emulated) {
+          releasePageFocus = holdPageFocus();
+          webview.focus({ preventScroll: true });
+        }
+      }
+      signal?.throwIfAborted();
       result = await webview.executeJavaScript(script, true);
     } finally {
       releasePageFocus();
@@ -714,6 +771,11 @@ const WebviewBrowser: React.FC<BrowserPaneProps> = ({ initialUrl, directory: tab
     const record = result as Record<string, unknown>;
     if (record.ok !== true) {
       throw new Error(typeof record.error === 'string' && record.error ? record.error : 'Browser action failed');
+    }
+    if ((action === 'browser.click' || action === 'browser.type') && typeof record.x === 'number' && typeof record.y === 'number') {
+      const stage = stageRef.current?.getBoundingClientRect();
+      const view = webview.getBoundingClientRect();
+      if (stage && webview.clientWidth && webview.clientHeight) setAgentPoint({ x: view.left - stage.left + record.x * view.width / webview.clientWidth, y: view.top - stage.top + record.y * view.height / webview.clientHeight });
     }
     // A snapshot has to say which layout it describes, or the agent cannot tell
     // a mobile rendering from a desktop one.
@@ -729,19 +791,24 @@ const WebviewBrowser: React.FC<BrowserPaneProps> = ({ initialUrl, directory: tab
     // agent's next snapshot sees the page the action produced.
     if (action === 'browser.click' || action === 'browser.select' || (action === 'browser.type' && parameters.submit === true)) {
       await new Promise((resolve) => setTimeout(resolve, 150));
-      await waitForIdle();
+      await waitForIdle(8_000, signal);
     }
     return result;
   }, [annotationHost, loadUrl, waitForIdle, waitForView]);
 
   // The agent works this page while the user types elsewhere in the app.
-  const guardAgentAction = useWebviewFocusGuard(webviewElement, stageRef);
+  const guardAgentAction = useWebviewFocusGuard(webviewElement, stageRef, control?.mode === 'agent' || control?.mode === 'help');
   /** Set once an agent has acted on this tab: from then on it waits for its server out of sight too. */
   const [agentDriven, setAgentDriven] = React.useState(false);
-  const runControlAction = React.useCallback((action: string, parameters: Record<string, unknown>) => {
+  const runControlAction = React.useCallback(async (action: string, parameters: Record<string, unknown>, signal?: AbortSignal) => {
     setAgentDriven(true);
-    return guardAgentAction((holdPageFocus) => performControlAction(action, parameters, holdPageFocus));
-  }, [guardAgentAction, performControlAction]);
+    const webview = await waitForView(signal);
+    signal?.throwIfAborted();
+    if (!webview) throw new Error('Browser page is not ready');
+    await syncNativeMediaState(webview, visible, true);
+    signal?.throwIfAborted();
+    return guardAgentAction((holdPageFocus) => performControlAction(action, parameters, holdPageFocus, signal));
+  }, [guardAgentAction, performControlAction, syncNativeMediaState, visible, waitForView]);
 
   const describeTab = React.useCallback(() => {
     const webview = webviewRef.current;
@@ -875,11 +942,16 @@ const WebviewBrowser: React.FC<BrowserPaneProps> = ({ initialUrl, directory: tab
         return;
       }
       if (request.data.webContentsId !== ownId) return;
-      useUIStore.getState().openContextBrowser(tabDirectory, request.data.url, { reveal: !request.data.background });
+      const openerProfileId = spaceIdOfDirectory(directory) ? undefined : (profileId ?? MAIN_BROWSER_PROFILE_ID);
+      if (request.data.profileId !== undefined && request.data.profileId !== openerProfileId) return;
+      useUIStore.getState().openContextBrowser(directory, request.data.url, {
+        reveal: directory === tabDirectory && visible && !request.data.background,
+        profileId: openerProfileId,
+      });
     };
     window.addEventListener(BROWSER_OPEN_TAB_EVENT, onOpenTab);
     return () => window.removeEventListener(BROWSER_OPEN_TAB_EVENT, onOpenTab);
-  }, [tabDirectory, webviewElement]);
+  }, [directory, profileId, tabDirectory, visible, webviewElement]);
 
   const applyZoom = React.useCallback((level: number) => {
     const next = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, level));
@@ -908,7 +980,7 @@ const WebviewBrowser: React.FC<BrowserPaneProps> = ({ initialUrl, directory: tab
 
   const clearBrowsingData = React.useCallback((what: 'cookies' | 'cache') => {
     void invokeDesktopCommand('desktop_browser_clear_data', {
-      partition: browserPartitionOf(directory),
+      partition,
       cookies: what === 'cookies',
       cache: what === 'cache',
     })
@@ -920,7 +992,7 @@ const WebviewBrowser: React.FC<BrowserPaneProps> = ({ initialUrl, directory: tab
         try { webviewRef.current?.reloadIgnoringCache(); } catch { /* not attached */ }
       })
       .catch(() => toast.error(t('contextPanel.browser.clearFailed')));
-  }, [directory, t]);
+  }, [partition, t]);
 
   // The stage is measured rather than assumed: the panel is resizable, and a
   // viewport that fitted a moment ago may not fit now.
@@ -1105,7 +1177,7 @@ const WebviewBrowser: React.FC<BrowserPaneProps> = ({ initialUrl, directory: tab
           <webview
             ref={attachWebview}
             src={initialSrc}
-            partition={browserPartitionOf(directory)}
+            partition={partition}
             allowpopups
             style={layout
               ? {
@@ -1163,6 +1235,7 @@ const WebviewBrowser: React.FC<BrowserPaneProps> = ({ initialUrl, directory: tab
             <div className="h-full w-1/3 bg-[var(--primary)]" />
           </div>
         ) : null}
+        <BrowserAgentOverlay tabId={controlKey} title={navigation.title || address} visible={visible && documentVisible} point={agentPoint} />
       </div>
     </div>
   );
@@ -1194,9 +1267,9 @@ const IframeBrowser: React.FC<BrowserPaneProps> = ({ initialUrl, directory: tabs
   }, [tabsDirectory, tabID]);
 
   const persistUrl = React.useCallback((url: string) => {
-    if (!url || url === BLANK_URL || !tabsDirectory || !tabID) return;
+    if (!url || url === BLANK_URL || !tabsDirectory || !tabID || tabsDirectory !== directory) return;
     setContextPanelTabTargetPath(tabsDirectory, tabID, url);
-  }, [tabsDirectory, tabID, setContextPanelTabTargetPath]);
+  }, [directory, tabsDirectory, tabID, setContextPanelTabTargetPath]);
 
   const visitedAddresses = useBrowserHistoryStore(selectBrowserHistory(directory));
   const recordHistoryVisit = useBrowserHistoryStore((state) => state.recordVisit);

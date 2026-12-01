@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+  BROWSER_MEDIA_LABEL_DICTIONARIES,
   CONTEXT_MENU_LABEL_DICTIONARIES,
   MENU_LOCALE_DICTIONARIES,
   createContextMenuLabels,
@@ -9,6 +10,18 @@ import {
   normalizeMenuLocale,
   roleMenuItem,
 } from './menu-locales.mjs';
+
+test('native media consent labels cover every desktop locale and requested device', () => {
+  assert.deepEqual(Object.keys(BROWSER_MEDIA_LABEL_DICTIONARIES).sort(), Object.keys(MENU_LOCALE_DICTIONARIES).sort());
+  for (const [locale, labels] of Object.entries(BROWSER_MEDIA_LABEL_DICTIONARIES)) {
+    assert.deepEqual(Object.keys(labels).sort(), ['allow', 'audio', 'deny', 'video']);
+    assert.notEqual(labels.allow, labels.deny, locale);
+    assert.notEqual(labels.audio, labels.video, locale);
+    for (const value of Object.values(labels)) assert.match(value, /\S/, locale);
+  }
+  assert.equal(BROWSER_MEDIA_LABEL_DICTIONARIES.es.allow, 'Permitir');
+  assert.equal(BROWSER_MEDIA_LABEL_DICTIONARIES.es.video, 'Cámara');
+});
 
 test('menuLabel returns proper English labels for en and other locales', () => {
   assert.equal(menuLabel('en', 'file'), 'File');

@@ -1,3 +1,4 @@
+import { browserAgentMessages } from './browser-agent.i18n';
 import { settingsDict } from './fr.settings';
 import { linearIssuePickerI18n } from './linear-issue-picker.i18n';
 import { referencePickerI18n } from './reference-picker.i18n';
@@ -40,6 +41,7 @@ import { sessionReferencesI18n } from './session-references.i18n';
 import { guestStatusViewI18n } from './guest-status-view.i18n';
 
 export const dict = {
+  ...browserAgentMessages('fr'),
   'chat.messageBody.tts.playbackFailed': 'La lecture vocale a échoué. Vérifiez Paramètres → Voix et les voix installées sur votre système.',
   'chat.messageBody.tts.listenSummary': 'Écouter le résumé',
   'chat.messageBody.tts.preparing': 'Préparation audio',
@@ -1415,6 +1417,16 @@ export const dict = {
   'contextPanel.browser.history.label': 'Adresses récentes',
   'contextPanel.browser.history.forget': 'Retirer de l’historique',
   'contextPanel.browser.newTab': 'Nouvel onglet du navigateur',
+  'contextPanel.browser.profile.main': 'Principal',
+  'contextPanel.browser.profile.active': 'Profil du navigateur : {name}',
+  'contextPanel.browser.profile.title': 'Profils du navigateur',
+  'contextPanel.browser.profile.create': 'Créer un profil',
+  'contextPanel.browser.profile.description': 'Chaque profil a ses propres onglets et sessions de connexion.',
+  'contextPanel.browser.profile.name': 'Nom du profil',
+  'contextPanel.browser.profile.invalid': 'Choisissez un autre nom pour ce profil.',
+  'contextPanel.browser.profile.delete.title': 'Supprimer le profil du navigateur',
+  'contextPanel.browser.profile.delete.description': 'Supprimer {name} ? Ses onglets, cookies et données de site seront perdus.',
+  'contextPanel.browser.profile.delete.failed': 'Impossible de supprimer le profil. Réessayez.',
   'contextPanel.browser.empty': 'Navigateur Internet',
   'contextPanel.browser.emptyHint': 'Entrez une adresse ci-dessus pour commencer à naviguer sur le Web',
   'contextPanel.tab.closeTabAria': 'Fermer l\'onglet {label}',

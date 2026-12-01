@@ -223,23 +223,33 @@ other.
   zero is a 503, never a claimed success. Paths outside the workspace are
   allowed on purpose: screenshots and recordings often land in a temp
   directory, and the viewer already reads such files.
-- `browser.capture` writes its image on the server, into
-  `.openchamber/screenshots/` under the scoped project directory, and returns
-  the project-relative path rather than the image bytes. The client that took
-  the picture may be on a different machine than the repository, and a path is
-  what an answer, a commit, or a review can use; base64 in a tool result cannot
-  be any of those. The agent's label is reduced to a filename fragment, never
-  used as a path. The result also states how to present the image, because chat
-  renders the image paths written in a finished answer below that message —
-  saving the file is not what shows it to anyone.
+- The agent tool does not offer `browser.capture`. The server rejects it before
+  contacting a browser provider. Saving captures can return once the server
+  confines writes to the project authorized by the session.
 - `browser.close` removes a browser tab the calling session opened, and is
   refused for any other tab, including the user's own tab an action without
   `tabId` might otherwise fall back to (`../browser-control/DOCUMENTATION.md`).
   Closing is panel state, so the client that owns the tab performs it through a
   registered closer, not the page view; the server only validates `tabId` and
   forwards the action like the rest.
+- `browser.profiles.list` and `browser.profiles.create` are built-in integrated
+  desktop browser operations. Listing returns profile ids and names; creation
+  requires a trimmed name of 1 to 80 characters and leaves the selected profile
+  unchanged. `browser.open` may take `profileId` from that list. The server
+  accepts only `Main` or a canonical lowercase UUID v4, and the client refuses
+  an invalid or unavailable explicit profile without opening into another one.
+  Profile actions go through the browser-control event broker, so browser
+  providers, web/VS Code/mobile clients, and isolated spaces do not gain profile
+  access. Cookie and site data stay in the native browser session.
+- The service rejects profile deletion before routing any browser action.
 
 ## Decisions
+
+### Why profile deletion starts in the desktop interface
+
+Only the user opens a deletion confirmation. A tool that opens the dialog on
+the user's behalf can interrupt them with a destructive prompt they did not
+initiate.
 
 ### Why a dispatched session links back from its prompt and does not nest in the sidebar
 
@@ -250,3 +260,5 @@ separate discussion: nesting hid them under one chevron, reshuffled them when
 the caller was archived, and made `work.name` in each of them rename the
 caller. They stay roots now, and the link sits on the prompt that started
 them, where it says who sent which message.
+
+`browser.requestControl` validates a reason and a bounded wait, then asks the browser client to wait for handback. Its broker timeout includes five seconds of transport allowance.

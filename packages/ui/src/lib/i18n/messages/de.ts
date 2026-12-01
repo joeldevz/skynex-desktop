@@ -1,3 +1,4 @@
+import { browserAgentMessages } from './browser-agent.i18n';
 import { settingsDict } from './de.settings';
 import { linearIssuePickerI18n } from './linear-issue-picker.i18n';
 import { referencePickerI18n } from './reference-picker.i18n';
@@ -40,6 +41,7 @@ import { sessionReferencesI18n } from './session-references.i18n';
 import { guestStatusViewI18n } from './guest-status-view.i18n';
 
 export const dict = {
+  ...browserAgentMessages('de'),
   'chat.messageBody.tts.playbackFailed': 'Die Sprachausgabe ist fehlgeschlagen. Prüfe Einstellungen → Sprache und die auf deinem System installierten Stimmen.',
   'chat.messageBody.tts.listenSummary': 'Zusammenfassung anhören',
   'chat.messageBody.tts.preparing': 'Audio wird vorbereitet',
@@ -1332,6 +1334,16 @@ export const dict = {
   'contextPanel.browser.history.label': 'Zuletzt besuchte Adressen',
   'contextPanel.browser.history.forget': 'Aus dem Verlauf entfernen',
   'contextPanel.browser.newTab': 'Neuer Browser-Tab',
+  'contextPanel.browser.profile.main': 'Hauptprofil',
+  'contextPanel.browser.profile.active': 'Browserprofil: {name}',
+  'contextPanel.browser.profile.title': 'Browserprofile',
+  'contextPanel.browser.profile.create': 'Profil erstellen',
+  'contextPanel.browser.profile.description': 'Jedes Profil hat eigene Tabs und Anmeldesitzungen.',
+  'contextPanel.browser.profile.name': 'Profilname',
+  'contextPanel.browser.profile.invalid': 'Wähle einen anderen Namen für dieses Profil.',
+  'contextPanel.browser.profile.delete.title': 'Browserprofil löschen',
+  'contextPanel.browser.profile.delete.description': '{name} löschen? Seine Tabs, Cookies und Websitedaten gehen verloren.',
+  'contextPanel.browser.profile.delete.failed': 'Profil konnte nicht gelöscht werden. Versuche es erneut.',
   'contextPanel.browser.empty': 'Webbrowser',
   'contextPanel.browser.emptyHint': 'Geben Sie oben eine Adresse ein, um mit dem Surfen im Web zu beginnen',
   'contextPanel.browser.inspectUnavailable': 'Diese Seite kann nicht aus dem Browser-Panel inspectiert werden.',

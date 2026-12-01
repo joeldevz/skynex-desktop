@@ -164,11 +164,11 @@ before touching the filesystem). Rationale: metadata rides every
    - otherwise, a progress check of the objective + the last assistant turn
      only — no conversation history and no continuation prompts (`audit.js`).
      Three yes/no questions: does the report say all requested work is done
-     (`all_done`), does it name requested work the agent still has to do
-     (`remaining`), and is the agent stopped by something only the user can
-     provide (`needs_user`). `decideProgress` combines them in code:
-     `needs_user >= 0.5` → blocked, `all_done >= 0.5 && remaining < 0.5` →
-     complete, anything else → continue. Jev answers with probabilities; the
+      (`all_done`), is any requested work independently actionable now
+      (`remaining`), and is all unfinished work waiting on the user (`needs_user`).
+      `decideProgress` checks, in order: `remaining >= 0.5` → continue,
+      `needs_user >= 0.5` → blocked, `all_done >= 0.5` → complete,
+      otherwise continue. Jev answers with probabilities; the
      small model answers the same questions as JSON booleans read as 1/0, so
      there is one format and one decision. The long turn is cut to its head
      and, mostly, its tail, where the report sits.
@@ -181,17 +181,18 @@ before touching the filesystem). Rationale: metadata rides every
      preferred). The check is the SOLE termination authority besides the hard
      stops above — the working agent has no channel to settle its own goal.
      `complete` and `blocked` settle on the first such answer: a blocked turn
-     waits on the user, and another nudge would only spend a turn repeating the
-     question (`statusReason: 'waiting for user input'`). There is no note: the
-     strip shows the objective. A check that cannot run tolerates ONE
+      waits on the user (`statusReason: 'waiting for user input'`). Goal reminders
+      tell the agent to keep a project-local `.skynex/goal-reviews/<goal-slug>/decisiones.md`
+      for material decisions and deferred requests, and link it on completion or a
+      full block. The agent writes it through normal workspace permissions; it is
+      not the server's persisted objective or a prerequisite for continuing. A check that cannot run tolerates ONE
      consecutive unchecked continuation (`auditFailStreak`); a second
      consecutive failure settles the goal as `blocked` ("progress audit
      unavailable") — resumable, and settling resets the streak so Resume gets
      fresh tolerance. A dead checker can never drive the loop blind to the turn
      cap. Measured on 144 hand-written goal-report turns plus 8 real ones (lab:
      `~/projects/openchamber-extensions/jev-goal-lab`): Jev 142/144 with both
-     misses on the safe side, gpt-6-luna 141/144. Change the questions or the
-     threshold only with a new run of that lab;
+      misses on the safe side, gpt-6-luna 141/144, before the partial-block change;
    - continue: persist accounting + `turnsUsed` first (a crash after the
      write just waits for the next idle tick; the reverse could double-send),
      re-check the tail, then `POST /api/session/:id/prompt` with the

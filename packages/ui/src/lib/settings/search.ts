@@ -48,6 +48,27 @@ export const shortcutSearchItemId = (actionId: string): string => `shortcuts.act
 
 const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
   {
+    id: 'browser.media',
+    page: 'browser',
+    titleKey: 'settings.browser.media.title',
+    keywords: ['camera', 'microphone', 'permissions'],
+  },
+  {
+    id: 'browser.profiles',
+    page: 'browser',
+    titleKey: 'contextPanel.browser.profile.title',
+    descriptionKey: 'contextPanel.browser.profile.description',
+    keywords: ['browser', 'profile', 'cookies'],
+  },
+  {
+    id: 'general.product-analytics',
+    page: 'general',
+    titleKey: 'settings.productAnalytics.label',
+    descriptionKey: 'settings.productAnalytics.disclosure',
+    keywords: ['analytics', 'telemetry', 'privacy', 'posthog'],
+    isAvailable: (ctx) => ctx.isDesktop && ctx.isDesktopLocalOrigin && !ctx.isVSCode,
+  },
+  {
     id: 'chat.activity-default',
     page: 'chat',
     titleKey: 'settings.openchamber.visual.section.activityDefault',

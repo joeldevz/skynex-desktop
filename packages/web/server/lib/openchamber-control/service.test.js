@@ -866,84 +866,63 @@ describe('render.page', () => {
 });
 
 describe('browser capture', () => {
-  const pixel = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
-
-  const createBrowserService = async (capture) => {
-    const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'oc-capture-'));
-    const request = vi.fn(async () => capture);
+  it('rejects capture before contacting the browser', async () => {
+    const request = vi.fn();
     const { service } = createService({ browserControl: { request } });
-    return { service, directory, request };
-  };
-
-  it('saves the image beside the code and hands back a path the answer can use', async () => {
-    const { service, directory } = await createBrowserService({
-      base64: pixel,
-      mime: 'image/png',
-      url: 'http://localhost:3000/',
-      title: 'App',
-      viewport: { mode: 'mobile', width: 390, height: 844 },
-      width: 390,
-      height: 844,
-    });
-
-    const result = await service.execute('browser.capture', { label: 'After fix' }, directory);
-
-    expect(result.path.startsWith('.openchamber/screenshots/after-fix-')).toBe(true);
-    expect(result.path.endsWith('.png')).toBe(true);
-    expect(result.url).toBe('http://localhost:3000/');
-    expect(result.viewport).toEqual({ mode: 'mobile', width: 390, height: 844 });
-    // The bytes stay on disk; a tool result is not a place to carry an image.
-    expect('base64' in result).toBe(false);
-    const written = await fs.readFile(path.join(directory, result.path));
-    expect(written.length > 0).toBe(true);
-  });
-
-  it('tells the agent how to actually show the image', async () => {
-    const { service, directory } = await createBrowserService({ base64: pixel, mime: 'image/png' });
-    const result = await service.execute('browser.capture', {}, directory);
-    expect(result.hint).toContain(`![](${result.path})`);
-  });
-
-  it('refuses to capture with no project to save into', async () => {
-    const { service } = await createBrowserService({ base64: pixel, mime: 'image/png' });
-    await expect(service.execute('browser.capture', {})).rejects.toThrow(/directory is required/);
-  });
-
-  it('passes the tab the agent named to the browser', async () => {
-    const { service, directory, request } = await createBrowserService({ base64: pixel, mime: 'image/png' });
-    await service.execute('browser.capture', { tabId: ' tab-2 ' }, directory);
-    expect(request).toHaveBeenCalledWith('browser.capture', { tabId: 'tab-2' }, expect.anything());
-  });
-
-  it('passes a label through to the browser and leaves other actions untouched', async () => {
-    const { service, directory, request } = await createBrowserService({ base64: pixel, mime: 'image/png' });
-    await service.execute('browser.capture', { label: 'before' }, directory);
-    expect(request).toHaveBeenCalledWith('browser.capture', { label: 'before' }, expect.anything());
-  });
-
-  it('forwards element capture and reports full-page truncation', async () => {
-    const { service, directory, request } = await createBrowserService({ base64: pixel, mime: 'image/png', truncated: true });
-    const result = await service.execute('browser.capture', { selector: '#card' }, directory);
-    expect(request).toHaveBeenCalledWith('browser.capture', { selector: '#card' }, expect.anything());
-    expect(result.truncated).toBe(true);
-    await expect(service.execute('browser.capture', { selector: '#card', fullPage: true }, directory))
-      .rejects.toThrow('cannot combine selector and fullPage');
-  });
-
-  it('tells the browser which project and chat the action came from', async () => {
-    const { service, directory, request } = await createBrowserService({ base64: pixel, mime: 'image/png' });
-    await service.execute('browser.capture', {}, directory, { contextSessionId: 'ses_1' });
-    expect(request).toHaveBeenCalledWith('browser.capture', {}, expect.objectContaining({
-      context: { directory, sessionId: 'ses_1' },
-    }));
-    await service.execute('browser.capture', {}, directory);
-    expect(request).toHaveBeenLastCalledWith('browser.capture', {}, expect.objectContaining({
-      context: { directory, sessionId: null },
-    }));
+    await expect(service.execute('browser.capture', {}, '/repo'))
+      .rejects.toMatchObject({ statusCode: 400, message: 'Unsupported OpenChamber action: browser.capture' });
+    expect(request).not.toHaveBeenCalled();
   });
 });
 
 describe('browser input actions', () => {
+  it('lists and creates profiles through the built-in browser router', async () => {
+    const request = vi.fn(async (_action, parameters) => parameters);
+    const { service } = createService({ browserControl: { request } });
+
+    await service.execute('browser.profiles.list', {}, '/repo');
+    await service.execute('browser.profiles.create', { name: '  Research  ' }, '/repo');
+
+    expect(request).toHaveBeenNthCalledWith(1, 'browser.profiles.list', {}, expect.anything());
+    expect(request).toHaveBeenNthCalledWith(2, 'browser.profiles.create', { name: 'Research' }, expect.anything());
+  });
+
+  it('rejects profile deletion without contacting the browser', async () => {
+    const profileId = 'f80948e9-7bd2-4eaa-905e-e8714d894c77';
+    const request = vi.fn(async () => ({}));
+    const { service } = createService({ browserControl: { request } });
+
+    await expect(service.execute('browser.profiles.delete', { profileId }, '/repo', { contextSessionId: 'ses_1' }))
+      .rejects.toThrow('Unsupported OpenChamber action: browser.profiles.delete');
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['browser.profiles.create', {}, 'name is required'],
+    ['browser.profiles.create', { name: 'x'.repeat(81) }, 'name must be at most 80'],
+    ['browser.open', { url: 'https://example.test', profileId: 'main' }, 'profileId must be Main'],
+    ['browser.open', { url: 'https://example.test', profileId: 'F80948E9-7BD2-4EAA-905E-E8714D894C77' }, 'profileId must be Main'],
+    ['browser.open', { url: 'https://example.test', profileId: 'Main', tabId: 'tab-1' }, 'cannot be combined with tabId'],
+  ])('rejects invalid %s arguments before contacting the browser', async (action, input, message) => {
+    const request = vi.fn(async () => ({}));
+    const { service } = createService({ browserControl: { request } });
+    await expect(service.execute(action, input, '/repo')).rejects.toThrow(message);
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it('passes a canonical profile id through browser.open', async () => {
+    const request = vi.fn(async () => ({ opened: true }));
+    const { service } = createService({ browserControl: { request } });
+    await service.execute('browser.open', {
+      url: 'https://example.test',
+      profileId: 'f80948e9-7bd2-4eaa-905e-e8714d894c77',
+    }, '/repo');
+    expect(request).toHaveBeenCalledWith('browser.open', {
+      url: 'https://example.test/',
+      profileId: 'f80948e9-7bd2-4eaa-905e-e8714d894c77',
+    }, expect.anything());
+  });
+
   it('validates and forwards press, hover, and wait parameters', async () => {
     const request = vi.fn(async () => ({ found: true }));
     const { service } = createService({ browserControl: { request } });
@@ -1134,5 +1113,64 @@ describe('returning a dispatched session result', () => {
     await expect(service.execute('session.send', { sessionId: 'ses_1', prompt: 'x', wait: 'true' }, '/repo'))
       .rejects.toMatchObject({ statusCode: 400, message: expect.stringContaining('wait must be a boolean') });
     expect(sessionService.send).not.toHaveBeenCalled();
+  });
+});
+
+describe('browser.requestControl', () => {
+  it('waits for control with a trimmed reason, default timeout, tab, signal, and caller context', async () => {
+    const request = vi.fn(async () => ({ returned: true }));
+    const { service } = createService({ browserControl: { request } });
+    const controller = new AbortController();
+
+    await expect(service.execute('browser.requestControl', {
+      reason: '  Enter the verification code  ',
+      tabId: ' tab-2 ',
+    }, '/repo', { contextSessionId: 'ses_1', signal: controller.signal })).resolves.toEqual({ returned: true });
+
+    expect(request).toHaveBeenCalledWith('browser.requestControl', {
+      reason: 'Enter the verification code', timeoutSeconds: 100, tabId: 'tab-2',
+    }, {
+      timeoutMs: 105_000,
+      signal: controller.signal,
+      context: { directory: '/repo', sessionId: 'ses_1' },
+    });
+  });
+
+  it('uses the requested timeout and passes a tab id through', async () => {
+    const request = vi.fn(async () => ({ returned: true }));
+    const { service } = createService({ browserControl: { request } });
+
+    await service.execute('browser.requestControl', { reason: 'Approve access', timeoutSeconds: 110, tabId: 'tab-3' }, '/repo');
+
+    expect(request).toHaveBeenCalledWith('browser.requestControl', {
+      reason: 'Approve access', timeoutSeconds: 110, tabId: 'tab-3',
+    }, expect.objectContaining({ timeoutMs: 115_000 }));
+  });
+
+  it('accepts the minimum timeout and a reason at the maximum length', async () => {
+    const request = vi.fn(async () => ({ returned: true }));
+    const { service } = createService({ browserControl: { request } });
+    const reason = 'r'.repeat(160);
+
+    await service.execute('browser.requestControl', { reason, timeoutSeconds: 10 }, '/repo');
+
+    expect(request).toHaveBeenCalledWith('browser.requestControl', { reason, timeoutSeconds: 10 }, expect.objectContaining({ timeoutMs: 15_000 }));
+  });
+
+  it.each([
+    [{}, 'reason is required'],
+    [{ reason: '   ' }, 'reason is required'],
+    [{ reason: 'r'.repeat(161) }, 'reason must be at most 160'],
+    [{ reason: 'Approve', timeoutSeconds: 9 }, 'timeoutSeconds must be an integer from 10 to 110'],
+    [{ reason: 'Approve', timeoutSeconds: 111 }, 'timeoutSeconds must be an integer from 10 to 110'],
+    [{ reason: 'Approve', timeoutSeconds: 10.5 }, 'timeoutSeconds must be an integer from 10 to 110'],
+    [{ reason: 'Approve', tabId: 't'.repeat(129) }, 'tabId must be an id from browser.snapshot tabs'],
+  ])('rejects invalid input %o before contacting the browser', async (input, message) => {
+    const request = vi.fn(async () => ({}));
+    const { service } = createService({ browserControl: { request } });
+
+    await expect(service.execute('browser.requestControl', input, '/repo'))
+      .rejects.toMatchObject({ statusCode: 400, message: expect.stringContaining(message) });
+    expect(request).not.toHaveBeenCalled();
   });
 });

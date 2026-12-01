@@ -13,6 +13,7 @@ This folder owns runtime-independent controls and their Base UI integration, inc
 - About links and fallback release links point to `joeldevz/skynex-desktop`. The About footer preserves OpenChamber attribution. Upstream community accounts are not Skynex support channels.
 - The About dialog reads the installed Skynex CLI version from `/api/system/info`; missing or invalid values render as unknown, and every opening refreshes the value. Older servers and runtimes without the field remain supported.
 - `OpenChamberLogo` uses the generated filled Skynex path. The finite ribbon animation is rendered only for the animated splash variant; reduced-motion users see the static mark.
+- The browser tab strip uses the `accent` variant to mark the active tab with a rounded contour, label, and icon in the theme accent. The contour does not affect tab dimensions, and the active tab keeps the header background and exposes `aria-selected`.
 
 ## Decisions
 
